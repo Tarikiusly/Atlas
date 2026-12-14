@@ -16,8 +16,8 @@
 <style>
 :root{color-scheme:dark;--bg:#111;--p1:#191919;--p2:#222;--ln:#2a2a2a;--ink:#f2f2f2;--mut:#9b9b9b;--dim:#6b6b6b;--ac:#378ADD;--acd:#1d3a57;--ok:#3fb27f;--okd:#173527;--warn:#e0a03a;--bad:#e5534b}
 *{box-sizing:border-box;min-width:0}
-html,body{background:var(--bg)}
-body{margin:0;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
+html,body{background:var(--bg);height:100%}
+body{margin:0;position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
 h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.01em}
 h1{font-size:26px;line-height:1.15}
 h2{font-size:18px;line-height:1.25}
@@ -32,14 +32,15 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:va
 textarea{height:auto;min-height:44px;padding:10px;resize:vertical;line-height:1.4}
 select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);background-position:calc(100% - 16px) 19px,calc(100% - 11px) 19px;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
 input::placeholder,textarea::placeholder{color:var(--dim)}
-header{position:sticky;top:0;z-index:20;background:rgba(17,17,17,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--ln);padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{flex:none;position:relative;z-index:20;background:var(--bg);border-bottom:1px solid var(--ln);padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 header .t{font-weight:650;font-size:15px}
 .brand{display:flex;align-items:center;gap:9px}.brand svg{flex:none;border-radius:7px;outline:1px solid #2a2a2a}
 .pill{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px;white-space:nowrap}
 .pill i{width:7px;height:7px;border-radius:50%;background:var(--dim);display:block}
 .pill.cloud i{background:var(--ok)}.pill.saving i{background:var(--ac)}.pill.local i,.pill.slow i{background:var(--warn)}.pill.error i{background:var(--bad)}
-main{max-width:640px;margin:0 auto;padding:14px 16px calc(150px + env(safe-area-inset-bottom))}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(17,17,17,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--ln);display:grid;grid-template-columns:repeat(5,1fr);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+#sc{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+main{max-width:640px;margin:0 auto;padding:14px 16px 32px}
+nav.tabs{flex:none;position:relative;z-index:30;background:var(--bg);border-top:1px solid var(--ln);display:grid;grid-template-columns:repeat(5,1fr);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
 nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;min-height:50px;justify-content:center;color:var(--dim);text-decoration:none;font-size:11px}
 nav.tabs a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav.tabs a.on{color:var(--ink)}
@@ -90,7 +91,8 @@ nav.tabs a.on{color:var(--ink)}
 .sstag{font-size:12px;color:var(--ac);font-weight:600;margin-bottom:4px}
 .menu{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
 .note{margin-top:8px;font-size:15px}
-.restbar{position:fixed;left:0;right:0;bottom:calc(59px + env(safe-area-inset-bottom));z-index:25;background:var(--acd);border-top:1px solid #2d5785;padding:10px 16px;display:flex;align-items:center;gap:10px}
+#restbar{flex:none}
+.restbar{position:relative;z-index:25;background:var(--acd);border-top:1px solid #2d5785;padding:10px 16px;display:flex;align-items:center;gap:10px}
 .restbar .rt{font-size:30px;font-weight:650;flex:1;line-height:1}
 .restbar .rt small{display:block;font-size:12px;color:#a9c6e6;font-weight:500;margin-bottom:3px}
 .restbar .btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12)}
@@ -155,7 +157,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:36px;d
 </head>
 <body>
 <header><span class="brand"><svg viewBox="0 0 120 120" width="26" height="26" aria-hidden="true"><rect width="120" height="120" rx="26" fill="#111"/><path d="M35 98 L60 26 L85 98" fill="none" stroke="#eee" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><line x1="22" y1="74" x2="98" y2="74" stroke="#378ADD" stroke-width="5" stroke-linecap="round"/><rect x="16" y="61" width="9" height="26" rx="2" fill="#378ADD"/><rect x="95" y="61" width="9" height="26" rx="2" fill="#378ADD"/></svg><span class="t" id="htitle">Atlas</span></span><span class="pill" id="pill"><i></i><span>Starting…</span></span></header>
-<main id="main"><p class="empty">Loading your training…</p></main>
+<div id="sc"><main id="main"><p class="empty">Loading your training…</p></main></div>
 <div id="restbar"></div>
 <nav class="tabs" id="tabs">
 <a href="#train" data-v="train"><svg viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>Train</a>
@@ -866,7 +868,7 @@ const findE=k=>S.cur&&S.cur.entries.find(e=>e.key===k);
 function patchBlock(e){
  const s=S.cur;const bl=blocks(s.entries).find(b=>b.includes(e));const sec=$(`#main section[data-k="${CSS.escape(bl[0].key)}"]`);
  if(!sec){render();return}
- const y=window.scrollY;const tmp=document.createElement('div');tmp.innerHTML=bl.length>1?ssHTML(bl):exHTML(bl[0]);sec.replaceWith(tmp.firstElementChild);window.scrollTo(0,y);
+ const y=$('#sc').scrollTop;const tmp=document.createElement('div');tmp.innerHTML=bl.length>1?ssHTML(bl):exHTML(bl[0]);sec.replaceWith(tmp.firstElementChild);$('#sc').scrollTop=y;
 }
 const main=$('#main');
 main.addEventListener('input',ev=>{
@@ -931,7 +933,7 @@ function finish(){
  const s=S.cur;
  if(s.edit){s.edit=false;s.sum=summarize(s);saveCurNow();S.cur=null;S.hist=s.id;toast('Session updated');go('history');return}
  const open=s.entries.reduce((a,e)=>a+e.sets.filter(x=>!x.done).length,0);const any=s.entries.some(e=>e.sets.some(x=>x.done));
- const doIt=()=>{stopRest(false);s.end=Date.now();s.status='done';delete s.restRun;s.entries=s.entries.map(e=>Object.assign(e,{sets:e.sets.filter(x=>x.done)})).filter(e=>e.sets.length);s.sum=summarize(s);saveCurNow();S.summary=s.id;S.cur=null;S.menu=null;window.scrollTo(0,0);render()};
+ const doIt=()=>{stopRest(false);s.end=Date.now();s.status='done';delete s.restRun;s.entries=s.entries.map(e=>Object.assign(e,{sets:e.sets.filter(x=>x.done)})).filter(e=>e.sets.length);s.sum=summarize(s);saveCurNow();S.summary=s.id;S.cur=null;S.menu=null;scTop();render()};
  if(!any){ask('No sets are ticked yet. Finish anyway?','Finish',()=>{doIt()},{sub:'An empty session is still kept in your history. You can delete it there.'});return}
  if(open)ask(`${open} set${open>1?'s are':' is'} not ticked.`,'Finish workout',doIt,{sub:'Unticked sets are left out of the log.',cancel:'Keep training'});else doIt();
 }
@@ -939,13 +941,13 @@ main.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;audioUnlock();
  const s=S.cur;
  switch(a){
- case 'start':case 'startr':if(S.cur){toast('Finish or discard the session in progress first');go('train');return}S.editR=null;startSession(id);window.scrollTo(0,0);return;
+ case 'start':case 'startr':if(S.cur){toast('Finish or discard the session in progress first');go('train');return}S.editR=null;startSession(id);scTop();return;
  case 'free':startSession(null);return;
  case 'closesum':S.summary=null;render();return;
  case 'newroutine':{const r={id:uid(),name:'New routine',days:[],note:'',items:[]};S.prog.routines.push(r);saveProg();S.editR=r.id;go('routines');setTimeout(()=>{const i=$('[data-rf="name"]');if(i){i.focus();i.select()}},80);return}
  case 'gotpl':go('routines');setTimeout(()=>{const t=$('#tpl');t&&t.scrollIntoView()},60);return;
  case 'tpl':ask(`Add the “${id}” routines?`,'Add routines',()=>applyTpl(id),{sub:'They join your list, and you can change or delete each one.'});return;
- case 'editr':S.editR=id;render();window.scrollTo(0,0);return;
+ case 'editr':S.editR=id;render();scTop();return;
  case 'backr':S.editR=null;render();return;
  case 'dupr':{const r=curR();const c=clone(r);c.id=uid();c.name=r.name+' copy';S.prog.routines.push(c);saveProg();S.editR=c.id;render();toast('Copy made');return}
  case 'delr':{const r=curR();ask(`Delete the routine “${r.name}”?`,'Delete',()=>{S.prog.routines=S.prog.routines.filter(x=>x.id!==r.id);S.editR=null;saveProg();render()},{danger:true,sub:'Sessions you already logged with it stay in your history.'});return}
@@ -963,7 +965,7 @@ main.addEventListener('click',ev=>{
  case 'finish':finish();return;
  case 'discard':ask('Discard this session?','Discard',()=>{stopRest(false);const sid=s.id;S.cur=null;delSess(sid);render()},{danger:true,sub:'Its sets will not be saved.'});return;
  case 'canceledit':{const sid=s.id;clearTimeout(tCur);S.cur=null;if(S.backup&&S.backup.id===sid){S.sessions[sid]=S.backup;saveSess(S.backup)}S.backup=null;S.hist=sid;go('history');return}
- case 'addex':openPicker('session',ids=>{ids.forEach(x=>s.entries.push(mkEntry(x,newItem(x))));saveCurSoon();render();setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),50)},{multi:true});return;
+ case 'addex':openPicker('session',ids=>{ids.forEach(x=>s.entries.push(mkEntry(x,newItem(x))));saveCurSoon();render();setTimeout(()=>$('#sc').scrollTop=$('#sc').scrollHeight,50)},{multi:true});return;
  case 'menu':S.menu=S.menu===b.dataset.k?null:b.dataset.k;patchBlock(findE(b.dataset.k));return;
  case 'mup':case 'mdown':case 'mrm':case 'mlink':case 'munlink':case 'mswap':{const e=findE(b.dataset.k);const E=s.entries;const i=E.indexOf(e);
   if(a==='mswap'){S.menu=null;openPicker('swap',ids=>swapEntry(e,ids[0]),{like:e.exId,title:'Swap '+e.name});return}
@@ -990,8 +992,8 @@ main.addEventListener('click',ev=>{
  /* history */
  case 'hist':S.hist=S.hist===id?null:id;render();return;
  case 'dels':ask('Delete this session from your history?','Delete',()=>{delSess(id);S.hist=null;render()},{danger:true,sub:'This cannot be undone.'});return;
- case 'edits':if(S.cur){toast('Finish the session in progress first');return}{const x=S.sessions[id];S.backup=clone(x);delete S.backup.edit;x.edit=true;S.cur=x;S.summary=null;go('train');window.scrollTo(0,0)}return;
- case 'again':{if(S.cur){toast('Finish the session in progress first');return}const o=S.sessions[id];const n=Date.now();const ns={id:uid(),rid:o.rid,name:o.name,date:ymd(new Date()),start:n,mark:n,end:null,status:'active',note:'',rests:[],restRun:null,entries:o.entries.map(e=>mkEntry(e.exId,{sets:e.sets.filter(x=>!x.warm).length||1,repMin:e.target?e.target.repMin:'',repMax:e.target?e.target.repMax:'',rir:e.target?e.target.rir:'',rest:e.rest,group:e.group})),updatedAt:0};S.cur=ns;saveSess(ns);go('train');window.scrollTo(0,0);return}
+ case 'edits':if(S.cur){toast('Finish the session in progress first');return}{const x=S.sessions[id];S.backup=clone(x);delete S.backup.edit;x.edit=true;S.cur=x;S.summary=null;go('train');scTop()}return;
+ case 'again':{if(S.cur){toast('Finish the session in progress first');return}const o=S.sessions[id];const n=Date.now();const ns={id:uid(),rid:o.rid,name:o.name,date:ymd(new Date()),start:n,mark:n,end:null,status:'active',note:'',rests:[],restRun:null,entries:o.entries.map(e=>mkEntry(e.exId,{sets:e.sets.filter(x=>!x.warm).length||1,repMin:e.target?e.target.repMin:'',repMax:e.target?e.target.repMax:'',rir:e.target?e.target.rir:'',rest:e.rest,group:e.group})),updatedAt:0};S.cur=ns;saveSess(ns);go('train');scTop();return}
  /* progress */
  case 'wk-':S.wk--;render();return;
  case 'wk+':if(S.wk<0)S.wk++;render();return;
@@ -1006,7 +1008,8 @@ main.addEventListener('click',ev=>{
  case 'delcx':{const used=S.prog.routines.some(r=>r.items.some(i=>i.exId===id));if(used){toast('It is used in a routine. Remove it there first.');return}ask(`Delete ${S.prog.custom[id].name}?`,'Delete',()=>{delete S.prog.custom[id];saveProg();render()},{danger:true,sub:'Past sessions keep their logged sets.'});return}
  }
 });
-function route(){const h=location.hash.slice(1);S.view=['train','routines','history','progress','more'].includes(h)?h:'train';render();window.scrollTo(0,0)}
+function scTop(){const e=$('#sc');if(e)e.scrollTop=0}
+function route(){const h=location.hash.slice(1);S.view=['train','routines','history','progress','more'].includes(h)?h:'train';render();scTop()}
 window.addEventListener('hashchange',route);
 lsLoad();
 route();

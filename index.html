@@ -39,8 +39,9 @@ header .t{font-weight:650;font-size:15px}
 .pill i{width:7px;height:7px;border-radius:50%;background:var(--dim);display:block}
 .pill.cloud i{background:var(--ok)}.pill.saving i{background:var(--ac)}.pill.local i,.pill.slow i{background:var(--warn)}.pill.error i{background:var(--bad)}
 #sc{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
-main{max-width:640px;margin:0 auto;padding:14px 16px 32px}
-nav.tabs{flex:none;position:relative;z-index:30;background:var(--bg);border-top:1px solid var(--ln);display:grid;grid-template-columns:repeat(5,1fr);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+main{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 44px) 16px 32px}
+nav.tabs{flex:none;position:relative;z-index:30;background:var(--bg);border-top:1px solid var(--ln);display:grid;grid-template-columns:repeat(5,1fr);padding:4px 4px var(--tabpb,calc(4px + env(safe-area-inset-bottom)))}
+#probe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;min-height:50px;justify-content:center;color:var(--dim);text-decoration:none;font-size:11px}
 nav.tabs a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav.tabs a.on{color:var(--ink)}
@@ -156,8 +157,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:36px;d
 </style>
 </head>
 <body>
-<header><span class="brand"><svg viewBox="0 0 120 120" width="26" height="26" aria-hidden="true"><rect width="120" height="120" rx="26" fill="#111"/><path d="M35 98 L60 26 L85 98" fill="none" stroke="#eee" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><line x1="22" y1="74" x2="98" y2="74" stroke="#378ADD" stroke-width="5" stroke-linecap="round"/><rect x="16" y="61" width="9" height="26" rx="2" fill="#378ADD"/><rect x="95" y="61" width="9" height="26" rx="2" fill="#378ADD"/></svg><span class="t" id="htitle">Atlas</span></span><span class="pill" id="pill"><i></i><span>Starting…</span></span></header>
-<div id="sc"><main id="main"><p class="empty">Loading your training…</p></main></div>
+<div id="probe"></div><div id="sc"><main id="main"><p class="empty">Loading your training…</p></main></div>
 <div id="restbar"></div>
 <nav class="tabs" id="tabs">
 <a href="#train" data-v="train"><svg viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>Train</a>
@@ -377,7 +377,7 @@ let db=null,conn='connecting',pend=new Set();const syncd={prog:false,body:false,
 function lsSave(){try{localStorage.setItem(LS,JSON.stringify({prog:S.prog,body:S.body,sessions:S.sessions,pend:[...pend],cur:S.cur?S.cur.id:null}))}catch(e){}}
 function lsLoad(){try{const d=JSON.parse(localStorage.getItem(LS)||'null');if(!d)return;S.prog=normProg(d.prog);S.body=d.body&&Array.isArray(d.body.entries)?d.body:{entries:[],updatedAt:0};S.sessions=d.sessions||{};pend=new Set(d.pend||[]);if(d.cur&&S.sessions[d.cur])S.cur=S.sessions[d.cur]}catch(e){}}
 const PILL={connecting:'Connecting…',cloud:'Saved to your account',saving:'Saving…',local:'Saved on this phone',slow:'Still connecting, saved on this device',error:'Saved on this phone'};
-function setConn(c){conn=c;const p=$('#pill');p.className='pill '+c;p.lastElementChild.textContent=PILL[c]||c}
+function setConn(c){conn=c;const p=$('#pill');if(p){p.className='pill '+c;p.lastElementChild.textContent=PILL[c]||c}}
 function anyBusy(){return Object.values(busy).some(Boolean)}
 function syncKey(k){return k==='prog'?'prog':k==='body'?'body':'sess'}
 function refFor(k){return k==='prog'?db.doc('gym/program'):k==='body'?db.doc('gym/body'):db.collection('sessions').doc(k.slice(2))}
@@ -554,7 +554,6 @@ function render(){
  const m=$('#main');
  const f={train:vTrain,routines:vRoutines,history:vHistory,progress:vProgress,more:vMore}[S.view]||vTrain;
  m.innerHTML=f();
- $('#htitle').textContent=S.cur&&S.view==='train'?(S.cur.edit?'Editing session':'Session in progress'):'Atlas';
  renderRest();
  if(S.view==='progress')drawCharts();
 }
@@ -591,7 +590,7 @@ function vSummary(s){
 }
 function vLog(){
  const s=S.cur;
- let h=`<div class="lhead"><div><h1>${esc(s.name)}</h1><span class="clockbig" id="elapsed">${s.edit?esc(fdate(s.date)):esc(clock(Date.now()-s.start))}</span></div><button class="btn ${s.edit?'pri':'ok'}" data-a="finish">${s.edit?'Save':'Finish'}</button></div>`;
+ let h=`<div class="lhead"><div><h1>${esc(s.name)}</h1><span class="clockbig" id="elapsed">${s.edit?'Editing · '+esc(fdate(s.date)):esc(clock(Date.now()-s.start))}</span></div><button class="btn ${s.edit?'pri':'ok'}" data-a="finish">${s.edit?'Save':'Finish'}</button></div>`;
  if(!s.entries.length)h+=`<p class="empty">No exercises yet. Add some to start logging.</p>`;
  for(const b of blocks(s.entries))h+=b.length>1?ssHTML(b):exHTML(b[0]);
  h+=`<div style="margin-top:16px" class="gap"><button class="btn wide" data-a="addex">+ Add exercise</button>
@@ -781,12 +780,13 @@ function line(svg,ds,series){
 function vMore(){
  const cu=Object.values(S.prog.custom||{});const s=st();
  return `<div class="toprow"><div><h1>More</h1></div></div>
- <h3>Your data</h3><div class="card gap"><p class="mut">${conn==='cloud'||conn==='saving'?'Your routines, sessions and body weight are saved to your Claude account, so they show up on any device where you open this app. A copy also stays on this device.':'Your routines, sessions and body weight are saved on this phone only. Export a JSON backup now and then, and keep it in Files or iCloud Drive. Import brings it back on a new phone.'}</p>
+ <h3>Your data</h3><div class="card gap"><p class="pill ${conn}" id="pill"><i></i><span>${esc(PILL[conn]||conn)}</span></p><p class="mut">${conn==='cloud'||conn==='saving'?'Your routines, sessions and body weight are saved to your Claude account, so they show up on any device where you open this app. A copy also stays on this device.':'Your routines, sessions and body weight are saved on this phone only. Export a JSON backup now and then, and keep it in Files or iCloud Drive. Import brings it back on a new phone.'}</p>
  <button class="btn wide" data-a="exjson">Export everything (JSON)</button><button class="btn wide" data-a="excsv">Export sets as a spreadsheet (CSV)</button><button class="btn wide" data-a="imp">Import from a JSON export</button><div id="expout"></div></div>
  <h3>Settings</h3><div class="card gap"><div class="f2"><label class="field">Default rest, seconds<input data-st="rest" inputmode="numeric" value="${esc(nf(s.rest))}"></label><label class="field">Sound when rest ends<select data-st="sound"><option value="1" ${s.sound?'selected':''}>On</option><option value="0" ${s.sound?'':'selected'}>Off</option></select></label></div>
  <div class="f2"><label class="field">Weight step, bars and machines (kg)<input data-st="stepBar" inputmode="decimal" value="${esc(nf(s.stepBar))}"></label><label class="field">Weight step, dumbbells (kg)<input data-st="stepDb" inputmode="decimal" value="${esc(nf(s.stepDb))}"></label></div><p class="mut">Suggested weights go up by these steps when you hit the top of your rep range.</p></div>
  <h3>Your custom exercises (${cu.length})</h3><div class="card">${cu.length?`<div class="list">${cu.sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<div class="lrow"><div><b>${esc(x.name)}</b><br><small>${esc(x.muscle)} · ${esc(x.equip)}</small></div><button class="btn sm ghost bad" data-a="delcx" data-id="${esc(x.id)}">Delete</button></div>`).join('')}</div>`:'<p class="mut">Exercises you create show up here and in the library.</p>'}<button class="btn wide" style="margin-top:10px" data-a="newcx">+ Create an exercise</button></div>
- <h3>Library</h3><p class="mut">${Object.keys(LIB).length} exercises built in, grouped by equipment and muscle.</p>`;
+ <h3>Library</h3><p class="mut">${Object.keys(LIB).length} exercises built in, grouped by equipment and muscle.</p>
+ <p class="dim" style="font-size:11px;margin-top:22px">${(()=>{const k=insets();return `Display ${screen.width}×${screen.height} · view ${window.innerWidth}×${window.innerHeight} · edges ${Math.round(k.t)}/${Math.round(k.b)}`})()}</p>`;
 }
 /* ---------- exercise picker ---------- */
 let P=null;
@@ -1008,6 +1008,9 @@ main.addEventListener('click',ev=>{
  case 'delcx':{const used=S.prog.routines.some(r=>r.items.some(i=>i.exId===id));if(used){toast('It is used in a routine. Remove it there first.');return}ask(`Delete ${S.prog.custom[id].name}?`,'Delete',()=>{delete S.prog.custom[id];saveProg();render()},{danger:true,sub:'Past sessions keep their logged sets.'});return}
  }
 });
+function insets(){const pr=$('#probe');const c=pr?getComputedStyle(pr):null;return{t:c?parseFloat(c.paddingTop)||0:0,b:c?parseFloat(c.paddingBottom)||0:0}}
+function fitFrame(){const ih=window.innerHeight,sh=screen.height;const portrait=window.innerWidth<ih;const gap=portrait?sh-ih:0;document.documentElement.style.setProperty('--tabpb',gap>=20?'6px':'calc(4px + env(safe-area-inset-bottom))')}
+window.addEventListener('resize',fitFrame);window.addEventListener('orientationchange',()=>setTimeout(fitFrame,300));fitFrame();
 function scTop(){const e=$('#sc');if(e)e.scrollTop=0}
 function route(){const h=location.hash.slice(1);S.view=['train','routines','history','progress','more'].includes(h)?h:'train';render();scTop()}
 window.addEventListener('hashchange',route);

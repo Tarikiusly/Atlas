@@ -441,8 +441,8 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(needRender&&!(docume
 /* ---------- ui helpers ---------- */
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
 function ask(msg,ok,cb,opt={}){
- const m=$('#modal');m.innerHTML=`<div class="modal"><div><p>${esc(msg)}</p>${opt.sub?`<p class="mut" style="margin-top:6px">${esc(opt.sub)}</p>`:''}<div class="acts"><button class="btn" data-m="no">${esc(opt.cancel||'Cancel')}</button><button class="btn ${opt.danger?'bad':'pri'}" data-m="yes">${esc(ok)}</button></div></div></div>`;
- m.onclick=ev=>{const b=ev.target.closest('[data-m]');if(!b&&ev.target.classList.contains('modal')){m.innerHTML='';return}if(!b)return;m.innerHTML='';if(b.dataset.m==='yes')cb();else if(opt.onNo)opt.onNo()};
+ const m=$('#modal');m.innerHTML=`<div class="modal"><div><p>${esc(msg)}</p>${opt.sub?`<p class="mut" style="margin-top:6px">${esc(opt.sub)}</p>`:''}<div class="acts"${opt.mid?' style="flex-wrap:wrap"':''}><button class="btn" data-m="no">${esc(opt.cancel||'Cancel')}</button>${opt.mid?`<button class="btn" data-m="mid">${esc(opt.mid.label)}</button>`:''}<button class="btn ${opt.danger?'bad':'pri'}" data-m="yes">${esc(ok)}</button></div></div></div>`;
+ m.onclick=ev=>{const b=ev.target.closest('[data-m]');if(!b&&ev.target.classList.contains('modal')){m.innerHTML='';return}if(!b)return;m.innerHTML='';if(b.dataset.m==='yes')cb();else if(b.dataset.m==='mid'&&opt.mid)opt.mid.cb();else if(opt.onNo)opt.onNo()};
 }
 let actx=null;function audioUnlock(){try{if(!actx){const A=window.AudioContext||window.webkitAudioContext;if(A)actx=new A()}if(actx&&actx.state==='suspended')actx.resume()}catch(e){}}
 function beep(){if(!st().sound)return;try{if(!actx)return;const t=actx.currentTime;[0,.22,.44].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=d===.44?1175:880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.35,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.18);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.2)})}catch(e){}try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
@@ -643,7 +643,7 @@ function vRoutines(){
  const R=S.prog.routines;
  let h=`<div class="toprow"><div><h1>Routines</h1><small>Your own workouts, each with its exercises and targets.</small></div></div>`;
  if(!R.length)h+=`<p class="empty">No routines yet.</p>`;
- h+=`<div class="list">${R.map(r=>{const n=r.items.length;return `<div class="lrow"><div><b>${esc(r.name)}</b><br><small>${n} exercise${n===1?'':'s'}${(r.days||[]).length?' · '+esc(r.days.map(d=>WD[d]).join(' ')):''}</small></div><button class="btn sm" data-a="editr" data-id="${esc(r.id)}">Edit</button></div>`}).join('')}</div>`;
+ h+=`<div class="list">${R.map(r=>{const n=r.items.length;return `<div class="lrow"><div><b>${esc(r.name)}</b><br><small>${n} exercise${n===1?'':'s'}${(r.days||[]).length?' · '+esc(r.days.map(d=>WD[d]).join(' ')):''}</small></div><span class="hrow" style="gap:6px;flex:none"><button class="btn sm" data-a="editr" data-id="${esc(r.id)}">Edit</button><button class="btn sm bad" data-a="delrow" data-id="${esc(r.id)}" aria-label="Delete ${esc(r.name)}">Delete</button></span></div>`}).join('')}</div>`;
  h+=`<div class="gap" style="margin-top:16px"><button class="btn pri wide" data-a="newroutine">+ New routine</button></div>
  <h3 id="tpl">Templates</h3><p class="mut" style="margin-bottom:10px">A template adds a set of routines you can change or delete. Nothing is added until you tap one.</p>
  <div class="gap">${Object.keys(TPL).map(k=>`<button class="btn wide" style="justify-content:space-between" data-a="tpl" data-id="${esc(k)}"><span>${esc(k)}</span><span class="mut">${TPL[k].length} routines</span></button>`).join('')}</div>`;
@@ -894,12 +894,12 @@ const curR=()=>S.prog.routines.find(x=>x.id===S.editR);
 function cleanGroups(items){const c={};items.forEach(i=>{if(i.group)c[i.group]=(c[i.group]||0)+1});items.forEach((i,k)=>{if(i.group&&(c[i.group]<2))i.group=''});
  items.forEach((i,k)=>{if(!i.group)return;const p=items[k-1],n=items[k+1];if((!p||p.group!==i.group)&&(!n||n.group!==i.group))i.group=''})}
 function newItem(exId){const x=ex(exId)||{};const c=x.kind==='cardio';return{exId,sets:c?1:3,repMin:c?30:8,repMax:c?30:12,rir:c||x.kind==='time'?'':2,rest:c?0:st().rest,group:''}}
-function applyTpl(k){
+function applyTpl(k,replace){
  const add=[];
  for(const[n,days,items]of TPL[k]){const r={id:uid(),name:n,days,note:'',items:[]};let g='';
   for(const[nm,s,a,b,rir,rest,plus]of items){const id=slug(nm);if(!ex(id))continue;const it={exId:id,sets:s,repMin:a,repMax:b,rir,rest,group:''};if(g){it.group=g;g=''}if(plus){g=g||uid();it.group=g}r.items.push(it)}
   cleanGroups(r.items);add.push(r)}
- S.prog.routines.push(...add);saveProg();render();toast(`Added ${add.length} routines. Edit or delete any of them.`);
+ if(replace)S.prog.routines=[];S.prog.routines.push(...add);saveProg();render();toast(replace?`Your routines are now ${k}.`:`Added ${add.length} routines. Edit or delete any of them.`);
 }
 function exportData(kind){
  const all=Object.values(S.sessions).filter(s=>s.status==='done').sort((a,b)=>a.start-b.start);let name,data;
@@ -946,9 +946,11 @@ main.addEventListener('click',ev=>{
  case 'closesum':S.summary=null;render();return;
  case 'newroutine':{const r={id:uid(),name:'New routine',days:[],note:'',items:[]};S.prog.routines.push(r);saveProg();S.editR=r.id;go('routines');setTimeout(()=>{const i=$('[data-rf="name"]');if(i){i.focus();i.select()}},80);return}
  case 'gotpl':go('routines');setTimeout(()=>{const t=$('#tpl');t&&t.scrollIntoView()},60);return;
- case 'tpl':ask(`Add the “${id}” routines?`,'Add routines',()=>applyTpl(id),{sub:'They join your list, and you can change or delete each one.'});return;
+ case 'tpl':if(!S.prog.routines.length){ask(`Add the “${id}” routines?`,'Add routines',()=>applyTpl(id),{sub:'You can change or delete each one afterwards.'});return}
+  ask(`Use the “${id}” routines?`,'Replace my routines',()=>applyTpl(id,true),{danger:true,mid:{label:'Add next to mine',cb:()=>applyTpl(id)},sub:`Replace deletes your ${S.prog.routines.length} current routines. Sessions you already logged stay in your history.`});return;
  case 'editr':S.editR=id;render();scTop();return;
  case 'backr':S.editR=null;render();return;
+ case 'delrow':{const r=S.prog.routines.find(x=>x.id===id);if(!r)return;ask(`Delete the routine “${r.name}”?`,'Delete',()=>{S.prog.routines=S.prog.routines.filter(x=>x.id!==r.id);saveProg();render();toast('Routine deleted')},{danger:true,sub:'Sessions you already logged with it stay in your history.'});return}
  case 'dupr':{const r=curR();const c=clone(r);c.id=uid();c.name=r.name+' copy';S.prog.routines.push(c);saveProg();S.editR=c.id;render();toast('Copy made');return}
  case 'delr':{const r=curR();ask(`Delete the routine “${r.name}”?`,'Delete',()=>{S.prog.routines=S.prog.routines.filter(x=>x.id!==r.id);S.editR=null;saveProg();render()},{danger:true,sub:'Sessions you already logged with it stay in your history.'});return}
  case 'day':{const r=curR();const d=+b.dataset.d;r.days=r.days||[];const i=r.days.indexOf(d);i<0?r.days.push(d):r.days.splice(i,1);r.days.sort();b.classList.toggle('on');saveProgSoon();return}
@@ -1015,11 +1017,6 @@ function scTop(){const e=$('#sc');if(e)e.scrollTop=0}
 function route(){const h=location.hash.slice(1);S.view=['train','routines','history','progress','more'].includes(h)?h:'train';render();scTop()}
 window.addEventListener('hashchange',route);
 lsLoad();
-/* one-time load of the Upper/Lower programme (14 Dec 2026) */
-(function(){const K='atlas.prog.ul-2026-12-14';try{if(localStorage.getItem(K))return}catch(e){return}
- S.prog.routines=[{"id":"mxnognosc0swv","name":"Upper A","days":[0],"note":"Pyramid sets: reps drop each set (10/8/6, 12/10/8, 15/12/10) as weight goes up.","items":[{"exId":"x-barbell-bench-press","sets":3,"repMin":6,"repMax":10,"rir":2,"rest":150,"group":""},{"exId":"x-incline-machine-press","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-lat-pulldown","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-seated-cable-row","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-machine-shoulder-press","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-machine-lateral-raise","sets":3,"repMin":10,"repMax":15,"rir":1,"rest":60,"group":""},{"exId":"x-pec-deck","sets":3,"repMin":10,"repMax":15,"rir":1,"rest":75,"group":""},{"exId":"x-reverse-pec-deck","sets":3,"repMin":10,"repMax":15,"rir":1,"rest":60,"group":""},{"exId":"c-cablehammer01","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""},{"exId":"x-overhead-cable-triceps-extension","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""}]},{"id":"mxnpex7ji5yca","name":"Upper B","days":[4],"note":"Pyramid sets: reps drop each set (10/8/6, 12/10/8, 15/12/10) as weight goes up.","items":[{"exId":"x-barbell-bench-press","sets":3,"repMin":6,"repMax":10,"rir":2,"rest":150,"group":""},{"exId":"x-close-grip-lat-pulldown","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-incline-dumbbell-press","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-chest-supported-row-machine","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-cable-fly","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":75,"group":""},{"exId":"x-dumbbell-lateral-raise","sets":3,"repMin":10,"repMax":15,"rir":1,"rest":60,"group":""},{"exId":"x-machine-preacher-curl","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""},{"exId":"x-triceps-pushdown","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""},{"exId":"x-face-pull","sets":3,"repMin":15,"repMax":15,"rir":1,"rest":60,"group":""}]},{"id":"mxnognostoyjl","name":"Lower A","days":[2],"note":"Pyramid sets: 12/10/8, adding weight each set. Bulgarian split squat reps are per leg.","items":[{"exId":"x-v-squat","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":150,"group":""},{"exId":"x-dumbbell-romanian-deadlift","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-bulgarian-split-squat","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":90,"group":""},{"exId":"x-leg-extension","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":75,"group":""},{"exId":"x-lying-leg-curl","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":75,"group":""},{"exId":"x-standing-calf-raise","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""},{"exId":"x-abdominal-crunch-machine","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""}]},{"id":"mxnognotyw3p3","name":"Lower B","days":[5],"note":"Pyramid sets: 12/10/8, adding weight each set. Walking lunge reps are per leg.","items":[{"exId":"x-leg-press","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":150,"group":""},{"exId":"x-back-extension","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":90,"group":""},{"exId":"x-walking-lunges","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":90,"group":""},{"exId":"x-leg-extension","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":75,"group":""},{"exId":"x-seated-leg-curl","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":75,"group":""},{"exId":"x-seated-calf-raise","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""},{"exId":"x-hip-adduction-machine","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""}]}];
- Object.assign(S.prog.custom,{"c-cablehammer01":{"id":"c-cablehammer01","name":"Cable Hammer Curl","muscle":"Biceps","sec":["Forearms"],"equip":"Cable","kind":"w"}});
- S.prog.updatedAt=Date.now();lsSave();push('prog');try{localStorage.setItem(K,String(Date.now()))}catch(e){}})();
 route();
 connect();
 }

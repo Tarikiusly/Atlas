@@ -130,7 +130,10 @@ nav.tabs a.on{color:var(--ink)}
 .modal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 .modal>div{background:var(--p1);border:1px solid var(--ln);border-radius:16px;padding:18px;max-width:440px;width:100%}
 .modal .acts{display:flex;gap:8px;margin-top:16px}
-.modal .acts .btn{flex:1}
+.modal .acts .btn{flex:1;white-space:normal;text-align:center;line-height:1.2;padding-top:8px;padding-bottom:8px}
+.modal .acts.stack{flex-direction:column}
+.modal .acts.stack .btn{flex:none;width:100%}
+.modal .acts.stack [data-m=yes]{order:-2}.modal .acts.stack [data-m=mid]{order:-1}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));z-index:90;background:var(--ink);color:#111;padding:10px 16px;border-radius:22px;font-size:14px;font-weight:600;max-width:90vw;text-align:center}
 /* progress */
 .bars>div{display:grid;grid-template-columns:92px minmax(0,1fr) 44px;gap:8px;align-items:center;font-size:14px;padding:4px 0}
@@ -441,7 +444,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(needRender&&!(docume
 /* ---------- ui helpers ---------- */
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
 function ask(msg,ok,cb,opt={}){
- const m=$('#modal');m.innerHTML=`<div class="modal"><div><p>${esc(msg)}</p>${opt.sub?`<p class="mut" style="margin-top:6px">${esc(opt.sub)}</p>`:''}<div class="acts"${opt.mid?' style="flex-wrap:wrap"':''}><button class="btn" data-m="no">${esc(opt.cancel||'Cancel')}</button>${opt.mid?`<button class="btn" data-m="mid">${esc(opt.mid.label)}</button>`:''}<button class="btn ${opt.danger?'bad':'pri'}" data-m="yes">${esc(ok)}</button></div></div></div>`;
+ const m=$('#modal');m.innerHTML=`<div class="modal"><div><p>${esc(msg)}</p>${opt.sub?`<p class="mut" style="margin-top:6px">${esc(opt.sub)}</p>`:''}<div class="acts${opt.mid?' stack':''}"><button class="btn" data-m="no">${esc(opt.cancel||'Cancel')}</button>${opt.mid?`<button class="btn" data-m="mid">${esc(opt.mid.label)}</button>`:''}<button class="btn ${opt.danger?'bad':'pri'}" data-m="yes">${esc(ok)}</button></div></div></div>`;
  m.onclick=ev=>{const b=ev.target.closest('[data-m]');if(!b&&ev.target.classList.contains('modal')){m.innerHTML='';return}if(!b)return;m.innerHTML='';if(b.dataset.m==='yes')cb();else if(b.dataset.m==='mid'&&opt.mid)opt.mid.cb();else if(opt.onNo)opt.onNo()};
 }
 let actx=null;function audioUnlock(){try{if(!actx){const A=window.AudioContext||window.webkitAudioContext;if(A)actx=new A()}if(actx&&actx.state==='suspended')actx.resume()}catch(e){}}

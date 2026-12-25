@@ -451,8 +451,14 @@ function ask(msg,ok,cb,opt={}){
  const m=$('#modal');m.innerHTML=`<div class="modal"><div><p>${esc(msg)}</p>${opt.sub?`<p class="mut" style="margin-top:6px">${esc(opt.sub)}</p>`:''}<div class="acts${opt.mid?' stack':''}"><button class="btn" data-m="no">${esc(opt.cancel||'Cancel')}</button>${opt.mid?`<button class="btn" data-m="mid">${esc(opt.mid.label)}</button>`:''}<button class="btn ${opt.danger?'bad':'pri'}" data-m="yes">${esc(ok)}</button></div></div></div>`;
  m.onclick=ev=>{const b=ev.target.closest('[data-m]');if(!b&&ev.target.classList.contains('modal')){m.innerHTML='';return}if(!b)return;m.innerHTML='';if(b.dataset.m==='yes')cb();else if(b.dataset.m==='mid'&&opt.mid)opt.mid.cb();else if(opt.onNo)opt.onNo()};
 }
-let actx=null;function audioUnlock(){try{if(!actx){const A=window.AudioContext||window.webkitAudioContext;if(A)actx=new A()}if(actx&&actx.state==='suspended')actx.resume()}catch(e){}}
-function beep(){if(!st().sound)return;try{if(!actx)return;const t=actx.currentTime;[0,.22,.44].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=d===.44?1175:880;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.35,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.18);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.2)})}catch(e){}try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+/* sound: iOS only plays Web Audio after a tap has started the audio context, so every tap keeps it running */
+let actx=null;function audioUnlock(){try{if(!actx){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;actx=new A();const b=actx.createBuffer(1,1,22050),q=actx.createBufferSource();q.buffer=b;q.connect(actx.destination);q.start(0)}if(actx.state!=='running')actx.resume().catch(()=>{})}catch(e){}}
+function tones(){const t=actx.currentTime+.03;[[0,880,.14],[.22,880,.14],[.44,1320,.38]].forEach(([d,f,len])=>{const o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.32,t+d+.015);g.gain.setValueAtTime(.32,t+d+len-.04);g.gain.exponentialRampToValueAtTime(.0001,t+d+len);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+len+.02)})}
+function beep(force){if(!force&&!st().sound)return;try{if(!actx)audioUnlock();if(actx){if(actx.state==='running')tones();else actx.resume().then(tones).catch(()=>{})}}catch(e){}try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+['pointerdown','touchend','keydown'].forEach(t=>document.addEventListener(t,audioUnlock,{capture:true,passive:true}));
+/* keep the screen on while a rest timer runs, so the phone does not lock and the beep can play */
+let wlock=null;function wakeOn(){try{if(!navigator.wakeLock||wlock||document.visibilityState!=='visible')return;navigator.wakeLock.request('screen').then(l=>{wlock=l;l.addEventListener('release',()=>{if(wlock===l)wlock=null})}).catch(()=>{})}catch(e){}}
+function wakeOff(){try{const l=wlock;wlock=null;l&&l.release().catch(()=>{})}catch(e){}}
 
 /* ---------- training logic ---------- */
 function lastEntry(exId,beforeStart,skipId){
@@ -557,12 +563,13 @@ function summarize(s){
 /* ---------- rest timer ---------- */
 function startRest(e,x){
  if(!S.cur)return;stopRest(false);const n=Date.now();const d=Math.max(5,setRest(e,x))*1000;
- S.cur.restRun={s:n,e:n+d,d,name:e.name};saveCurSoon();renderRest();
+ S.cur.restRun={s:n,e:n+d,d,name:e.name};saveCurSoon();renderRest();if(st().sound)wakeOn();
 }
 function stopRest(natural){
  const s=S.cur;if(!s||!s.restRun)return;const n=Date.now();const end=Math.min(n,s.restRun.e);
  s.rests=s.rests||[];s.rests.push({s:s.restRun.s,e:end});s.mark=Math.max(s.mark||0,end);s.restRun=null;saveCurSoon();renderRest();
- if(natural){beep();toast('Rest is over')}
+ wakeOff();
+ if(natural){const late=n-end;if(late<=10000){beep();toast('Rest is over')}else toast('Rest ended '+clock(late)+' ago')}
 }
 function renderRest(){
  const el=$('#restbar');const r=S.cur&&S.cur.restRun;
@@ -573,6 +580,7 @@ function renderRest(){
 }
 $('#restbar').addEventListener('click',ev=>{const b=ev.target.closest('[data-r]');if(!b||!S.cur||!S.cur.restRun)return;const r=S.cur.restRun;
  if(b.dataset.r==='x')stopRest(false);else{r.e=Math.max(Date.now()+1000,r.e+(b.dataset.r==='+'?15000:-15000));saveCurSoon();renderRest()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;if(S.cur&&S.cur.restRun){if(Date.now()>=S.cur.restRun.e)stopRest(true);else if(st().sound)wakeOn()}});
 setInterval(()=>{
  if(S.cur&&S.cur.restRun&&Date.now()>=S.cur.restRun.e)stopRest(true);
  if(S.cur&&S.cur.restRun)renderRest();
@@ -822,6 +830,7 @@ function vMore(){
  <h3>Your data</h3><div class="card gap"><p class="pill ${conn}" id="pill"><i></i><span>${esc(PILL[conn]||conn)}</span></p><p class="mut">${conn==='cloud'||conn==='saving'?'Your workouts, sessions and body weight are saved to your Claude account, so they show up on any device where you open this app. A copy also stays on this device.':'Your workouts, sessions and body weight are saved on this phone only. Export a JSON backup now and then, and keep it in Files or iCloud Drive. Import brings it back on a new phone.'}</p>
  <button class="btn wide" data-a="exjson">Export everything (JSON)</button><button class="btn wide" data-a="excsv">Export sets as a spreadsheet (CSV)</button><button class="btn wide" data-a="imp">Import from a JSON export</button><div id="expout"></div></div>
  <h3>Settings</h3><div class="card gap"><div class="f2"><label class="field">Default rest, seconds<input data-st="rest" inputmode="numeric" value="${esc(nf(s.rest))}"></label><label class="field">Sound when rest ends<select data-st="sound"><option value="1" ${s.sound?'selected':''}>On</option><option value="0" ${s.sound?'':'selected'}>Off</option></select></label></div>
+ <div class="restc"><button class="btn sm" data-a="testsnd">Play test sound</button></div><p class="mut">Atlas beeps when a rest timer ends, and keeps the screen on while it counts down. If your iPhone is on silent, the beep is muted. If the phone locks, it can't beep, and you'll see how long ago rest ended when you open Atlas.</p>
  <div class="f2"><label class="field">Time per set, seconds<input data-st="setSec" inputmode="numeric" value="${esc(nf(s.setSec))}"></label><span></span></div><p class="mut">Training time counts this much for each set you tick, plus the rest set on it. Each set's rest starts at its exercise's rest from the workout, or the default above, and you can change it with − and + under the set.</p>
  <div class="f2"><label class="field">Weight step, bars and machines (kg)<input data-st="stepBar" inputmode="decimal" value="${esc(nf(s.stepBar))}"></label><label class="field">Weight step, dumbbells (kg)<input data-st="stepDb" inputmode="decimal" value="${esc(nf(s.stepDb))}"></label></div><p class="mut">Suggested weights go up by these steps when you hit the top of your rep range.</p></div>
  <h3>Your custom exercises (${cu.length})</h3><div class="card">${cu.length?`<div class="list">${cu.sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<div class="lrow"><div><b>${esc(x.name)}</b><br><small>${esc(x.muscle)} · ${esc(x.equip)}</small></div><button class="btn sm ghost bad" data-a="delcx" data-id="${esc(x.id)}">Delete</button></div>`).join('')}</div>`:'<p class="mut">Exercises you create show up here and in the library.</p>'}<button class="btn wide" style="margin-top:10px" data-a="newcx">+ Create an exercise</button></div>
@@ -1037,6 +1046,7 @@ main.addEventListener('click',ev=>{
    x.done=true;if(!s.edit){const n=Date.now();x.t=n;x.dur=Math.max(0,Math.min(n-(s.mark||s.start),900000));s.mark=n}
   }else{x.done=false;delete x.dur;delete x.t}
   saveCurSoon();patchBlock(e);return}
+ case 'testsnd':beep(true);return;
  case 'srest':{const e=findE(b.dataset.k);const x=e&&e.sets[+b.dataset.i];if(!x)return;if(s.edit)return;startRest(e,x);return}
  case 'srest-':case 'srest+':{const e=findE(b.dataset.k);const x=e&&e.sets[+b.dataset.i];if(!x)return;x.rest=Math.max(0,Math.min(900,setRest(e,x)+(a==='srest+'?15:-15)));saveCurSoon();const t=b.parentElement.querySelector('[data-a="srest"]');if(t)t.textContent=restLabel(x.rest,s.edit);return}
  /* history */

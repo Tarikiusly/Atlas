@@ -2015,8 +2015,27 @@ function fcFind(g,w,h,T,R,px,py,S){let best=-2,bx=px,by=py;
  for(let y=py-S;y<=py+S;y+=2)for(let x=px-S;x<=px+S;x+=2){const c=fcNCC(g,w,h,T,R,x,y);if(c>best){best=c;bx=x;by=y}}
  const cx=bx,cy=by;for(let y=cy-1;y<=cy+1;y++)for(let x=cx-1;x<=cx+1;x++){const c=fcNCC(g,w,h,T,R,x,y);if(c>best){best=c;bx=x;by=y}}
  return{x:bx,y:by,s:best}}
+/* find a weight plate: a circle seen side-on. Edges vote for centres along their gradient, then the best centres are checked for a ring of radial edges */
+function fcPlate(g,w,h,ex,ey,roi,rmin,rmax){rmin=Math.max(4,Math.round(rmin));rmax=Math.max(rmin+3,Math.round(rmax));
+ const pad=rmax+2,x0=Math.max(1,Math.floor(ex-roi-pad)),x1=Math.min(w-2,Math.ceil(ex+roi+pad)),y0=Math.max(1,Math.floor(ey-roi-pad)),y1=Math.min(h-2,Math.ceil(ey+roi+pad));
+ const gx=new Float32Array(w*h),gy=new Float32Array(w*h),mg=new Float32Array(w*h);let mx=0;
+ for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*w+x;const a=g[i-w-1]+2*g[i-1]+g[i+w-1],b=g[i-w+1]+2*g[i+1]+g[i+w+1],c=g[i-w-1]+2*g[i-w]+g[i-w+1],d=g[i+w-1]+2*g[i+w]+g[i+w+1];
+  gx[i]=b-a;gy[i]=d-c;const m=Math.hypot(gx[i],gy[i]);mg[i]=m;if(m>mx)mx=m}
+ const th=Math.max(40,mx*.2);const acc=new Float32Array(w*h);const rs=Math.max(1,(rmax-rmin)/30);const roi2=roi*roi;
+ for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*w+x,m=mg[i];if(m<th)continue;const dx=gx[i]/m,dy=gy[i]/m;
+  for(let r=rmin;r<=rmax;r+=rs)for(const s of [1,-1]){const cx=Math.round(x+s*r*dx),cy=Math.round(y+s*r*dy);if((cx-ex)*(cx-ex)+(cy-ey)*(cy-ey)>roi2||cx<0||cy<0||cx>=w||cy>=h)continue;acc[cy*w+cx]++}}
+ const cand=[];for(let y=Math.max(2,Math.floor(ey-roi));y<=Math.min(h-3,ey+roi);y++)for(let x=Math.max(2,Math.floor(ex-roi));x<=Math.min(w-3,ex+roi);x++){let s=0;for(let k=-2;k<=2;k++)for(let l=-2;l<=2;l++)s+=acc[(y+k)*w+x+l];if(s>0)cand.push([s,x,y])}
+ cand.sort((a,b)=>b[0]-a[0]);const picks=[];for(const c of cand){if(picks.every(q=>Math.hypot(q[1]-c[1],q[2]-c[2])>rmin))picks.push(c);if(picks.length>=6)break}
+ /* a real plate has radial edges all the way round, at one radius */
+ const edgeAt=(px,py,ux,uy)=>{for(let k=-1;k<=1;k++){const qx=Math.round(px+ux*k),qy=Math.round(py+uy*k);if(qx<1||qy<1||qx>=w-1||qy>=h-1)continue;const i=qy*w+qx;if(mg[i]>=th&&Math.abs(gx[i]*ux+gy[i]*uy)/mg[i]>.8)return true}return false};
+ const ring=(cx,cy,r)=>{let n=0;for(let a=0;a<48;a++){const ux=Math.cos(a*Math.PI/24),uy=Math.sin(a*Math.PI/24);if(edgeAt(cx+r*ux,cy+r*uy,ux,uy))n++}return n/48};
+ let best=null;for(const[,px,py]of picks){let lb=null;for(let r=rmin;r<=rmax;r+=rs){const q=ring(px,py,r);if(!lb||q>lb.q)lb={x:px,y:py,r,q}}
+  /* nudge the centre and radius a few pixels to fit the ring best */
+  for(let it=0;it<2;it++){const c0=lb;for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)for(const dr of [-1,0,1]){const r=c0.r+dr;if(r<rmin)continue;const q=ring(c0.x+dx,c0.y+dy,r);if(q>lb.q)lb={x:c0.x+dx,y:c0.y+dy,r,q}}}
+  if(!best||lb.q>best.q+.02||(Math.abs(lb.q-best.q)<=.02&&Math.hypot(lb.x-ex,lb.y-ey)<Math.hypot(best.x-ex,best.y-ey)))best=lb}
+ return best&&best.q>=.45?best:null}
 function fcBarTracker(w,h){const mn=Math.min(w,h);return{w,h,R:Math.max(5,Math.round(mn*.045)),S0:Math.max(6,Math.round(mn*.09)),T:null,x:0,y:0,lost:0,
- init(g,x,y){this.x=Math.round(x);this.y=Math.round(y);/* a flat patch can't be followed, so grow it until it has some detail */
+ init(g,x,y,pr){this.x=Math.round(x);this.y=Math.round(y);if(pr)this.R=Math.max(5,Math.min(Math.round(mn*.09),Math.round(pr*.4)));/* a flat patch can't be followed, so grow it until it has some detail */
   for(let i=0;i<4;i++){this.T=fcPatch(g,w,h,this.x,this.y,this.R);if(this.T.sd>=6)break;this.R=Math.round(this.R*1.4)}},
  step(g){const S=Math.min(Math.round(mn*.35),this.S0*(1+this.lost));const r=fcFind(g,w,h,this.T,this.R,this.x,this.y,S);
   if(r.s>=.5){this.x=r.x;this.y=r.y;this.lost=0;if(r.s>.75){const P=fcPatch(g,w,h,r.x,r.y,this.R);if(P.sd>0)for(let i=0;i<P.length;i++)this.T[i]=.9*this.T[i]+.1*P[i]}return r}
@@ -2088,7 +2107,7 @@ function fcFakePose(t){const u=t<1.5?0:(1-Math.cos(2*Math.PI*(((t-1.5)%3)/3)))/2
  const an={x:.5,y:.85},kn={x:an.x+.1*Math.sin(a*D),y:an.y-.17*Math.cos(a*D)},hip={x:kn.x-.1*Math.sin(b*D),y:kn.y-.17*Math.cos(b*D)},sh={x:hip.x+.12*Math.sin(c*D),y:hip.y-.21*Math.cos(c*D)};
  const P=Array.from({length:33},()=>({x:sh.x+.01,y:sh.y-.06,visibility:.9}));const put=(i,q,dx)=>{P[i]={x:q.x,y:q.y,visibility:.95};P[i+1]={x:q.x+dx,y:q.y,visibility:.7}};
  put(11,sh,.004);put(13,{x:sh.x-.02,y:sh.y+.04},.004);put(15,{x:sh.x+.01,y:sh.y+.01},.004);put(23,hip,.004);put(25,kn,.004);put(27,an,.004);put(29,{x:an.x-.02,y:an.y+.01},.004);put(31,{x:an.x+.05,y:an.y+.01},.004);return P}
-if(/[?&]fcsample=([a-z]+)/.test(location.search))setTimeout(()=>{fcFake=/fcfake/.test(location.search);const k=location.search.match(/fcsample=([a-z]+)/)[1];fetch('test/fc-sample.mp4').then(r=>r.blob()).then(b=>{fcOpen({kind:FCK[k]?k:'lunge'});FC.url=URL.createObjectURL(b);FC.step='run';FC.prog=0;FC.msg='Opening the video…';fcRender();fcRun().catch(fcFail)}).catch(()=>{})},800);
+if(/[?&]fcsample=([a-z]+)/.test(location.search))setTimeout(()=>{fcFake=/fcfake/.test(location.search);const k=location.search.match(/fcsample=([a-z]+)/)[1];fetch(/fcvideo=plate/.test(location.search)?'test/fc-plate.mp4':'test/fc-sample.mp4').then(r=>r.blob()).then(b=>{fcOpen({kind:FCK[k]?k:'lunge'});FC.url=URL.createObjectURL(b);FC.step='run';FC.prog=0;FC.msg='Opening the video…';fcRender();fcRun().catch(fcFail)}).catch(()=>{})},800);
 function fcOpen(o){if(FC)fcClose();FC=Object.assign({step:o.kind?'film':'pick',kind:'',name:'',key:null},o);
  let el=$('#fc');if(!el){el=document.createElement('div');el.id='fc';el.className='fc';document.body.appendChild(el);el.addEventListener('click',fcClick);
   $('#fcfile').addEventListener('change',fcFile);$('#fccam').addEventListener('change',fcFile)}
@@ -2114,7 +2133,7 @@ function fcRender(){const el=$('#fc');if(!el||!FC)return;const K=FCK[FC.kind];
  if(FC.step==='run'||FC.step==='res'){if(!$('#fcvid')){el.innerHTML=fcHead('Form check',false)+`<div class="shb"><div class="fcv" id="fcbox"><video id="fcvid" playsinline muted preload="auto"></video><canvas id="fccv"></canvas></div><div id="fcout"></div></div>`}
   fcOut();return}}
 function fcOut(){const o=$('#fcout');if(!o||!FC)return;const K=FCK[FC.kind];
- if(FC.step==='tap'){o.innerHTML=`<div class="card" style="margin-top:12px"><p><b>Track the bar?</b></p><p class="mut" style="margin-top:6px">Tap the centre of the plate in the picture, where the bar's end sticks out. With dumbbells, tap the end of one dumbbell. Atlas follows that spot to draw the bar path and check it.</p>
+ if(FC.step==='tap'){o.innerHTML=`<div class="card" style="margin-top:12px"><p><b>${FC.autoPt?'Atlas found the plate':'Track the bar?'}</b></p><p class="mut" style="margin-top:6px">${FC.autoPt?'The yellow circle marks the plate Atlas will follow to draw the bar path. If it’s on the wrong spot, tap the centre of the plate to move it.':FC.tapPt?'Atlas will follow the spot you tapped. Tap again to move it.':'Atlas couldn’t find the plate by itself. Tap the centre of the plate in the picture, where the bar’s end sticks out. With dumbbells, tap the end of one dumbbell.'}</p>
   <div class="gap" style="display:flex;flex-direction:column;gap:8px;margin-top:12px"><button class="btn pri wide" data-fc="tapgo" ${FC.tapPt?'':'disabled style="opacity:.5"'}>${FC.tapPt?'Start the check':'Tap the plate first'}</button><button class="btn wide" data-fc="tapskip">Skip, track my body only</button></div></div>`;return}
  if(FC.step==='run'){o.innerHTML=`<div class="card" style="margin-top:12px"><p><b>${esc(FC.msg||'Starting…')}</b></p><div class="fcbar"><i style="width:${r0((FC.prog||0)*100)}%"></i></div><p class="mut" style="margin-top:8px">Keep Atlas open while it checks. The video stays on this phone.</p><div style="margin-top:12px"><button class="btn wide" data-fc="stop">Stop</button></div></div>`;return}
  const R=FC.res;if(FC.err){o.innerHTML=`<div class="card" style="margin-top:12px"><p><b>${esc(FC.err)}</b></p>${FC.errSub?`<p class="mut" style="margin-top:6px">${esc(FC.errSub)}</p>`:''}<div class="gap" style="display:flex;flex-direction:column;gap:8px;margin-top:14px"><button class="btn pri wide" data-fc="again">Try another video</button><button class="btn wide" data-fc="close">Close</button></div></div>`;return}
@@ -2158,12 +2177,22 @@ function fcFail(e){if(!FC)return;const v=$('#fcvid');if(v)try{v.pause()}catch(x)
  else{FC.err='The body tracker didn’t load';FC.errSub='It needs an internet connection the first time. Check your connection and try again.'}
  fcOut()}
 /* first frame on screen: the person taps the middle of the plate, or skips */
-async function fcAskBar(v,w,h){try{await v.play();v.pause()}catch(e){}try{v.currentTime=Math.min(.2,(v.duration||1)/3);await fcOnce(v,'seeked',3000)}catch(e){}
- FC.step='tap';FC.tapPt=null;fcOut();const box=$('#fcbox'),cv=$('#fccv');
+/* where the bar should be, from the body on that frame: hands for most lifts, shoulders for a squat, hips for a hip thrust */
+function fcAutoPlate(v,lm,w,h){const k=Math.min(1,360/Math.max(w,h));const sw=Math.round(w*k),sh=Math.round(h*k);const c=document.createElement('canvas');c.width=sw;c.height=sh;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(v,0,0,sw,sh);const g=fcGray(x,sw,sh);
+ let L=null;if(lm){try{const big=document.createElement('canvas');big.width=w;big.height=h;big.getContext('2d').drawImage(v,0,0,w,h);fcTs+=1;const r=lm.detectForVideo(big,fcTs);L=r&&r.landmarks&&r.landmarks[0]}catch(e){}}
+ let ex=sw/2,ey=sh/2,roi=Math.max(sw,sh),rmin=Math.min(sw,sh)*.04,rmax=Math.min(sw,sh)*.25;
+ if(L){const vis=i=>L[i]&&(L[i].visibility==null?1:L[i].visibility);const side=vis(23)+vis(25)+vis(27)>=vis(24)+vis(26)+vis(28)?0:1;const P=i=>({x:L[i].x*sw,y:L[i].y*sh});
+  const leg=fd(P(23+side),P(25+side))+fd(P(25+side),P(27+side));const pts={squat:[11,12],thrust:[23,24]}[FC.kind]||[15,16];
+  const ok=pts.filter(i=>vis(i)>.3);if(ok.length&&leg>10){ex=ok.reduce((s,i)=>s+P(i).x,0)/ok.length;ey=ok.reduce((s,i)=>s+P(i).y,0)/ok.length;roi=leg*.5;rmin=leg*.15;rmax=leg*.5}}
+ const p=fcPlate(g,sw,sh,ex,ey,roi,rmin,rmax);return p?{x:p.x/sw,y:p.y/sh,r:p.r/sw,q:p.q}:null}
+function fcMark(cv,w,h,pt){const c=cv.getContext('2d');c.clearRect(0,0,w,h);if(!pt)return;const x=pt.x*w,y=pt.y*h;const R=Math.max(10,w/30);c.lineWidth=Math.max(3,w/200);c.strokeStyle='#f5c542';c.beginPath();
+ if(pt.r){c.arc(x,y,pt.r*w,0,7);c.moveTo(x+R*.5,y)}c.arc(x,y,R*.5,0,7);c.moveTo(x-R*1.6,y);c.lineTo(x+R*1.6,y);c.moveTo(x,y-R*1.6);c.lineTo(x,y+R*1.6);c.stroke()}
+async function fcAskBar(v,w,h,lm){try{await v.play();v.pause()}catch(e){}try{v.currentTime=Math.min(.2,(v.duration||1)/3);await fcOnce(v,'seeked',3000)}catch(e){}
+ const cv=$('#fccv');let auto=null;try{auto=fcAutoPlate(v,lm,w,h)}catch(e){}
+ FC.autoPt=auto;FC.tapPt=auto;FC.step='tap';fcOut();fcMark(cv,w,h,auto);const box=$('#fcbox');
  box.setAttribute('role','button');box.setAttribute('aria-label','Video picture: tap the centre of the plate');
  return new Promise(res=>{const done=pt=>{box.removeEventListener('click',onTap);box.removeAttribute('role');box.removeAttribute('aria-label');FC.tapDone=null;res(pt)};
-  const onTap=ev=>{const r=box.getBoundingClientRect();const x=(ev.clientX-r.left)/r.width,y=(ev.clientY-r.top)/r.height;if(x<0||x>1||y<0||y>1)return;FC.tapPt={x,y};
-   const c=cv.getContext('2d');c.clearRect(0,0,w,h);const R=Math.max(10,w/30);c.lineWidth=Math.max(3,w/200);c.strokeStyle='#f5c542';c.beginPath();c.arc(x*w,y*h,R,0,7);c.moveTo(x*w-R*1.6,y*h);c.lineTo(x*w+R*1.6,y*h);c.moveTo(x*w,y*h-R*1.6);c.lineTo(x*w,y*h+R*1.6);c.stroke();fcOut()};
+  const onTap=ev=>{const r=box.getBoundingClientRect();const x=(ev.clientX-r.left)/r.width,y=(ev.clientY-r.top)/r.height;if(x<0||x>1||y<0||y>1)return;FC.tapPt={x,y,r:FC.autoPt&&FC.autoPt.r};FC.autoPt=null;fcMark(cv,w,h,{x,y});fcOut()};
   box.addEventListener('click',onTap);FC.tapDone=done})}
 const fcOnce=(el,ev,ms)=>new Promise((res,rej)=>{let to=null;const h=()=>{clearTimeout(to);el.removeEventListener(ev,h);res()};el.addEventListener(ev,h);if(ms)to=setTimeout(()=>{el.removeEventListener(ev,h);rej(new Error('video timeout '+ev))},ms)});
 async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInline=true;v.src=FC.url;
@@ -2173,16 +2202,19 @@ async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInl
  const sc=Math.min(1,1280/Math.max(vw,vh));const w=Math.round(vw*sc),h=Math.round(vh*sc);FC.W=w;FC.H=h;
  const box=$('#fcbox');box.style.aspectRatio=`${w} / ${h}`;box.style.width=`min(100%, ${(56*w/h).toFixed(2)}vh)`;
  const cv=$('#fccv');cv.width=w;cv.height=h;
- if(FCBAR[FC.kind]&&!fcFake&&FC.barPt===undefined){FC.barPt=await fcAskBar(v,w,h);if(FC!==myFC||FC.cancel)throw 'cancel';FC.step='run';cv.getContext('2d').clearRect(0,0,w,h)}
  FC.msg=fcLM?'Getting ready…':'Downloading the body tracker (first time only)…';fcOut();
  const lm=fcFake?{__info:'test only',__d:'CPU',detectForVideo:(s,ts)=>({landmarks:[fcFakePose(v.currentTime)]})}:await fcModel();if(FC!==myFC||FC.cancel)throw 'cancel';
+ if(FCBAR[FC.kind]&&!fcFake&&FC.barPt===undefined){FC.barPt=await fcAskBar(v,w,h,lm);if(FC!==myFC||FC.cancel)throw 'cancel';FC.step='run';FC.msg='Tracking your body…';fcOut();cv.getContext('2d').clearRect(0,0,w,h)}
  const off=document.createElement('canvas');off.width=w;off.height=h;const ox=off.getContext('2d',{willReadFrequently:false});
  const F=[];FC.F=F;let base=fcTs+1000;
  let src=off;FC.errs=0;
  let trk=null,sm=null,smx=null;if(FC.barPt){const k=Math.min(1,360/Math.max(w,h));sm=document.createElement('canvas');sm.width=Math.round(w*k);sm.height=Math.round(h*k);smx=sm.getContext('2d',{willReadFrequently:true});trk=fcBarTracker(sm.width,sm.height)}
  const barStep=()=>{if(!trk)return null;try{smx.drawImage(v,0,0,sm.width,sm.height);const g=fcGray(smx,sm.width,sm.height);
-   if(!trk.T){trk.init(g,FC.barPt.x*sm.width,FC.barPt.y*sm.height);return{x:FC.barPt.x*w,y:FC.barPt.y*h,s:1}}
-   const r=trk.step(g);return r?{x:r.x/sm.width*w,y:r.y/sm.height*h,s:r.s}:null}catch(e){return null}};
+   const pr=FC.barPt.r?FC.barPt.r*sm.width:0;
+   if(!trk.T){trk.init(g,FC.barPt.x*sm.width,FC.barPt.y*sm.height,pr);return{x:FC.barPt.x*w,y:FC.barPt.y*h,s:1}}
+   let r=trk.step(g);
+   if(!r&&pr&&trk.lost>=3){const q=fcPlate(g,sm.width,sm.height,trk.x,trk.y,Math.min(sm.width,sm.height)*.3,pr*.8,pr*1.25);if(q){trk.init(g,q.x,q.y,pr);r={x:q.x,y:q.y,s:q.q}}}
+   return r?{x:r.x/sm.width*w,y:r.y/sm.height*h,s:r.s}:null}catch(e){return null}};
  const detect=t=>{let ts=Math.max(fcTs+1,Math.round(base+t*1000));fcTs=ts;const t0=performance.now();let r=null;
   try{if(src===off)ox.drawImage(v,0,0,w,h);r=lm.detectForVideo(src,ts)}catch(e){FC.errs++;FC.err1=FC.err1||String(e&&e.message||e).slice(0,120);if(src===off&&FC.errs>=3)src=v}
   const L=r&&r.landmarks&&r.landmarks[0];

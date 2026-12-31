@@ -141,6 +141,12 @@ nav.tabs a.on{color:var(--ink)}
 @media (hover:hover){.bmm:hover{fill:#4a4a4a}.bmm.on:hover{fill:var(--ac)}}
 .bmcap{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;margin-top:4px}
 .bmcap div{display:flex;gap:2px}
+.hmap .bmfig svg{height:236px}
+.hmm{stroke:var(--bg);stroke-width:.7;cursor:pointer}
+.hmm.sel{stroke:var(--ink);stroke-width:1.2}
+.hm0{fill:#2f2f2f}.hm1{fill:#1d3a57}.hm2{fill:#2a6199}.hm3{fill:var(--ac)}.hm4{fill:var(--warn)}
+.hleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mut);margin-top:8px}
+.hleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .modal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 .modal>div{background:var(--p1);border:1px solid var(--ln);border-radius:16px;padding:18px;max-width:440px;width:100%}
 .modal .acts{display:flex;gap:8px;margin-top:16px}
@@ -770,6 +776,7 @@ function vProgress(){
  const dv=(a,b)=>b?`<span class="${a>=b?'up':'down'}">${a>=b?'+':''}${Math.round((a-b)/b*100)}%</span> vs week before`:'';
  h+=`<div class="hrow"><button class="btn sm ghost" data-a="wk-" aria-label="Previous week">‹</button><b>${S.wk===0?'This week':'Week of '+esc(sdate(ymd(W.ws)))}</b><button class="btn sm ghost" data-a="wk+" ${S.wk>=0?'disabled':''} aria-label="Next week">›</button></div>
  <div class="kv" style="margin:12px 0"><div><b>${W.ss.length}</b><span>sessions</span></div><div><b>${Math.round(W.sets)}</b><span>hard sets</span></div><div><b>${esc(ton(W.vol))}</b><span>volume</span></div></div><p class="mut">${dv(W.vol,P.vol)}</p>`;
+ h+=heatHTML(W);
  const ms=Object.entries(W.mus).filter(([k])=>k!=='Cardio').sort((a,b)=>b[1]-a[1]);
  h+=`<h3>Hard sets per muscle</h3>`;
  if(!ms.length)h+=`<p class="mut">No working sets logged this week.</p>`;
@@ -873,6 +880,18 @@ function bodyMapHTML(){const sel=P.mu;const n=sel==='All'?0:pickList().length;
  <div class="bmcap">${sel==='All'?'<span class="mut">Tap a muscle to see its exercises</span>':`<span><b>${esc(sel)}</b> <span class="mut">· ${n} exercise${n===1?'':'s'}</span></span>`}<div>${sel==='All'?'':'<button class="btn sm ghost" data-p="mu" data-v="All">Clear</button>'}<button class="btn sm ghost" data-p="bmoff">Hide map</button></div></div></div>`}
 const bmOff=()=>{try{return localStorage.getItem('atlas.bodymap')==='0'}catch(e){return false}};
 const bmShow=()=>!bmOff()&&!P.q.trim();
+/* heat map on Progress: same body picture, each muscle shaded by its hard sets that week */
+const HB=['none','1 to 4','5 to 9','10 to 20','over 20'];
+const hBin=v=>!(v>0)?0:v<5?1:v<10?2:v<=20?3:4;
+function heatSVG(side,mus,sel){const B=BM[side];
+ return `<svg viewBox="16 1 68 205" role="group" aria-label="${side} of body"><circle class="bmd" cx="50" cy="11" r="8.6"/><g class="bmd">${B.dim.map(bmPair).join('')}</g>${B.m.map(([m,d])=>`<g class="hmm hm${hBin(mus[m])}${sel===m?' sel':''}" data-a="heat" data-id="${esc(m)}" role="button" aria-label="${esc(m)}, ${esc(nf(Math.round((mus[m]||0)*2)/2))} sets">${bmPair(d)}</g>`).join('')}</svg>`}
+function heatCap(mus){const m=S.heatSel;const when=S.wk===0?'this week':'that week';
+ if(!m)return `Tap a muscle to see its sets ${when}. The brighter the blue, the more sets.`;
+ const v=Math.round((mus[m]||0)*2)/2;return `<b>${esc(m)}</b>: ${v?esc(nf(v))+' hard set'+(v===1?'':'s'):'no sets'} ${when}.`}
+function heatHTML(W){
+ return `<h3>Muscle map</h3><div class="hmap"><div class="bmfig">${['Front','Back'].map(s=>`<div>${heatSVG(s,W.mus,S.heatSel)}<small>${s}</small></div>`).join('')}</div>
+ <p class="mut" id="hmcap" style="margin-top:6px">${heatCap(W.mus)}</p>
+ <div class="hleg">${HB.map((t,i)=>`<span><i class="hm${i}" style="background:${['#2f2f2f','#1d3a57','#2a6199','var(--ac)','var(--warn)'][i]}"></i>${t}</span>`).join('')}</div></div>`}
 /* ---------- exercise picker ---------- */
 let P=null;
 function openPicker(mode,cb,opt={}){P={mode,cb,sel:[],q:'',eq:'All',mu:'All',multi:!!opt.multi,create:null,like:opt.like||null,title:opt.title||''};$('#sheet').hidden=false;renderPicker();setTimeout(()=>{const i=$('#pq');if(i&&!('ontouchstart' in window))i.focus()},50)}
@@ -1095,6 +1114,7 @@ main.addEventListener('click',ev=>{
  case 'edits':if(S.cur){toast('Finish the session in progress first');return}{const x=S.sessions[id];S.backup=clone(x);delete S.backup.edit;x.edit=true;S.cur=x;S.summary=null;go('train');scTop()}return;
  case 'again':{if(S.cur){toast('Finish the session in progress first');return}const o=S.sessions[id];const n=Date.now();const ns={id:uid(),rid:o.rid,name:o.name,date:ymd(new Date()),start:n,mark:n,end:null,status:'active',note:'',rests:[],restRun:null,entries:o.entries.map(e=>mkEntry(e.exId,{sets:e.sets.filter(x=>!x.warm).length||1,repMin:e.target?e.target.repMin:'',repMax:e.target?e.target.repMax:'',rir:e.target?e.target.rir:'',rest:e.rest,group:e.group})),updatedAt:0};S.cur=ns;saveSess(ns);go('train');scTop();return}
  /* progress */
+ case 'heat':{S.heatSel=S.heatSel===id?null:id;const mus=weekData(S.wk).mus;document.querySelectorAll('#main .hmm').forEach(g=>g.classList.toggle('sel',g.dataset.id===S.heatSel));const c=$('#hmcap');if(c)c.innerHTML=heatCap(mus);return}
  case 'wk-':S.wk--;render();return;
  case 'wk+':if(S.wk<0)S.wk++;render();return;
  case 'bwsave':{const d=$('#bwd').value||ymd(new Date());const kg=num($('#bww').value);if(!(kg>20&&kg<400)){toast('Enter your weight in kg');return}S.body.entries=S.body.entries.filter(x=>x.d!==d);S.body.entries.push({d,kg});saveBody();render();toast('Weight saved');return}

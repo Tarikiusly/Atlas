@@ -111,6 +111,9 @@ nav.tabs a.on{color:var(--ink)}
 /* workout editor */
 .it{border-top:1px solid var(--ln);padding:12px 0}
 .it.g{border-left:3px solid var(--ac);padding-left:10px}
+.pv{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--ln)}.pv:first-child{border-top:0}.pv .exi{width:34px;height:34px}.pv .exi svg{width:24px;height:24px}.pvt{font-size:14px;margin-top:2px}
+.pvg{border-left:3px solid var(--ac);padding-left:10px;margin:4px 0}.pvg .pv:first-of-type{border-top:0}
+.lname{flex:1;text-align:left;min-width:0}
 .ith{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
 .itb{display:flex;gap:2px;flex:none}
 .itb button{width:40px;height:40px;border-radius:9px;color:var(--mut)}
@@ -405,7 +408,7 @@ const TPL={
 /* ---------- state ---------- */
 const emptyProg=()=>({routines:[],custom:{},settings:{rest:120,setSec:40,stepBar:2.5,stepDb:2,sound:true},updatedAt:0});
 const normProg=p=>{p=p||emptyProg();p.routines=Array.isArray(p.routines)?p.routines:[];p.custom=p.custom&&typeof p.custom==='object'?p.custom:{};p.settings=Object.assign({rest:120,setSec:40,stepBar:2.5,stepDb:2,sound:true},p.settings||{});return p};
-const S={prog:emptyProg(),body:{entries:[],updatedAt:0},sessions:{},cur:null,view:'train',editR:null,summary:null,hist:null,progEx:null,wk:0,menu:null,dl:null};
+const S={viewR:null,tplV:null,draft:null,prog:emptyProg(),body:{entries:[],updatedAt:0},sessions:{},cur:null,view:'train',editR:null,summary:null,hist:null,progEx:null,wk:0,menu:null,dl:null};
 const st=()=>S.prog.settings;
 const ex=id=>(S.prog.custom&&S.prog.custom[id])||LIB[id]||null;
 const allEx=()=>[...Object.values(LIB),...Object.values(S.prog.custom||{})].sort((a,b)=>a.name.localeCompare(b.name));
@@ -545,9 +548,9 @@ function mkEntry(exId,it){
  }
  return e;
 }
-function startSession(rid){
- const r=rid?S.prog.routines.find(x=>x.id===rid):null;const n=Date.now();
- const s={id:uid(),rid:rid||null,name:r?r.name:'Free session',date:ymd(new Date()),start:n,mark:n,end:null,status:'active',note:'',rests:[],restRun:null,entries:[],updatedAt:0};
+function startSession(rid,ro){
+ const r=ro||(rid?S.prog.routines.find(x=>x.id===rid):null);const n=Date.now();
+ const s={id:uid(),rid:ro?null:(rid||null),name:r?r.name:'Free session',date:ymd(new Date()),start:n,mark:n,end:null,status:'active',note:'',rests:[],restRun:null,entries:[],updatedAt:0};
  if(r)s.entries=r.items.filter(it=>ex(it.exId)).map(it=>mkEntry(it.exId,it));
  S.cur=s;S.summary=null;saveSess(s);go('train');
 }
@@ -732,19 +735,64 @@ function ssHTML(b){
  return h+`</section>`;
 }
 /* routines */
+/* previews: templates and your own workouts, shown before anything is added or started */
+function tplR(k,i){const t=TPL[k]&&TPL[k][i];if(!t)return null;const[n,days,items]=t;const r={id:uid(),name:n,days:[...days],note:'',items:[]};let g='';
+ for(const[nm,s,a,b,rir,rest,plus]of items){const id=slug(nm);if(!ex(id))continue;const it={exId:id,sets:s,repMin:a,repMax:b,rir,rest,group:''};if(g){it.group=g;g=''}if(plus){g=it.group||uid();it.group=g}r.items.push(it)}
+ cleanGroups(r.items);return r}
+function tgtTxt(it,x,noRest){const k=(x&&x.kind)||'w';const a=it.repMin,b=it.repMax;const ok=v=>v!==''&&v!=null;
+ const rr=ok(a)&&ok(b)&&+a!==+b?`${nf(a)}–${nf(b)}`:nf(ok(b)?b:a);
+ if(k==='cardio')return `${rr||'?'} min`;
+ let t=`${nf(it.sets)} × ${rr||'?'}${k==='time'?' s':' reps'}`;if(ok(it.rir))t+=` · RIR ${nf(it.rir)}`;if(!noRest&&+it.rest)t+=` · rest ${clock(it.rest*1000)}`;return t}
+function estMs(r){const ss=+st().setSec||40;let ms=0;r.items.forEach((it,i)=>{const x=ex(it.exId)||{};const n=+it.sets||0;
+ if(x.kind==='cardio'){ms+=(+it.repMin||+it.repMax||0)*60000;return}
+ const nx=r.items[i+1];const restOn=!it.group||!nx||nx.group!==it.group;ms+=n*(x.kind==='time'?(+it.repMax||+it.repMin||ss):ss)*1000+(restOn?n*(+it.rest||0)*1000:0)});return ms}
+function metaR(r,own){const n=r.items.length,sets=r.items.reduce((a,i)=>a+(+i.sets||0),0);const m=Math.max(5,Math.round(estMs(r)/300000)*5);
+ const L=own?done().filter(s=>s.rid===r.id).pop():null;
+ return `${n} exercise${n===1?'':'s'} · ${sets} sets · about ${m} min${(r.days||[]).length?' · '+r.days.map(d=>WD[d]).join(' '):''}${L?' · last '+sdate(L.date):''}`}
+function prevHTML(r){
+ if(!r.items.length)return `<p class="empty">No exercises in this workout yet.</p>`;
+ const it=r.items;let h='',i=0;
+ while(i<it.length){let j=i+1;if(it[i].group)while(j<it.length&&it[j].group===it[i].group)j++;
+  const grp=j-i>1;
+  const rows=it.slice(i,j).map((q,n)=>{const x=ex(q.exId)||{name:'Missing exercise',muscle:'',equip:'',kind:'w'};const sg=(x.kind||'w')==='w'?suggest(q.exId,q):null;
+   return `<div class="pv">${exIcon(x)}<div><b>${grp?'ABCDEFG'[n]+' · ':''}${esc(x.name)}</b><div class="pvt">${esc(tgtTxt(q,x,grp&&n<j-i-1))}</div>${sg&&sg.w!==''?`<small>Suggested ${esc(nf(sg.w))} kg. ${esc(sg.why)}</small>`:''}</div></div>`}).join('');
+  h+=grp?`<div class="pvg"><div class="sstag">Superset · one set of each, then rest</div>${rows}</div>`:rows;i=j}
+ return h}
+function vViewR(r){
+ return `<div class="hrow" style="margin-bottom:12px"><button class="btn ghost sm" data-a="backr">‹ Workouts</button><button class="btn sm" data-a="editr" data-id="${esc(r.id)}">Edit</button></div>
+ <div class="toprow"><div><h1>${esc(r.name)}</h1><small>${esc(metaR(r,true))}</small></div></div>
+ <div class="card">${prevHTML(r)}</div>${r.note?`<p class="mut" style="margin-top:10px">${esc(r.note)}</p>`:''}
+ <div class="gap" style="margin-top:14px"><button class="btn pri big wide" data-a="start" data-id="${esc(r.id)}">Start ${esc(r.name)}</button>
+ <p class="mut">Edit changes this workout for every time you use it. To change just today's session, start it and add, swap or remove exercises and sets as you train.</p>
+ <button class="btn ghost bad" data-a="delrow" data-id="${esc(r.id)}">Delete workout</button></div>`}
+function vTplPack(k){const L=TPL[k];
+ let h=`<div class="hrow" style="margin-bottom:12px"><button class="btn ghost sm" data-a="tplback">‹ Workouts</button></div>
+ <div class="toprow"><div><h1>${esc(k)}</h1><small>Template with ${L.length} workouts. Nothing is added to your workouts until you choose.</small></div></div>
+ <button class="btn pri wide" data-a="tpl" data-id="${esc(k)}">Add all ${L.length} workouts</button>`;
+ L.forEach((_,i)=>{const r=tplR(k,i);h+=`<div class="card" style="margin-top:14px"><h2>${esc(r.name)}</h2><p class="mut" style="margin:4px 0 8px">${esc(metaR(r))}</p>${prevHTML(r)}
+ <div class="gap" style="margin-top:12px"><button class="btn wide" data-a="tpledit" data-id="${esc(k)}" data-i="${i}">Change it, then add</button><div class="hrow"><button class="btn sm" style="flex:1" data-a="tpladd1" data-id="${esc(k)}" data-i="${i}">Add as it is</button><button class="btn sm" style="flex:1" data-a="tplgo" data-id="${esc(k)}" data-i="${i}">Start once</button></div></div></div>`});
+ return h}
+function addR(r,after){const nm=x=>String(x||'').trim().toLowerCase();const same=S.prog.routines.find(x=>nm(x.name)===nm(r.name));
+ const put=()=>{S.prog.routines.push(r);saveProg();after&&after();render();toast(`${r.name} added to your workouts`)};
+ if(!same){put();return}
+ ask(`You already have a workout called “${same.name}”.`,'Add as a second one',()=>{r.name=r.name+' 2';put()},{mid:{label:'Replace mine',cb:()=>{same.items=r.items;same.days=r.days;if(r.note)same.note=r.note;saveProg();after&&after();render();toast(`${same.name} updated`)}},sub:'Replace changes the exercises, sets and days of yours to these. Sessions you logged with it stay in your history.'})}
 function vRoutines(){
+ if(S.editR==='draft'){if(S.draft)return vEditR(S.draft,true);S.editR=null}
  if(S.editR){const r=S.prog.routines.find(x=>x.id===S.editR);if(r)return vEditR(r);S.editR=null}
+ if(S.viewR){const r=S.prog.routines.find(x=>x.id===S.viewR);if(r)return vViewR(r);S.viewR=null}
+ if(S.tplV){if(TPL[S.tplV])return vTplPack(S.tplV);S.tplV=null}
  const R=S.prog.routines;
  let h=`<div class="toprow"><div><h1>Workouts</h1><small>Your workouts, each with its exercises, targets and rest times.</small></div></div>`;
  if(!R.length)h+=`<p class="empty">No workouts yet.</p>`;
- h+=`<div class="list">${R.map(r=>{const n=r.items.length;return `<div class="lrow"><div><b>${esc(r.name)}</b><br><small>${n} exercise${n===1?'':'s'}${(r.days||[]).length?' · '+esc(r.days.map(d=>WD[d]).join(' ')):''}</small></div><span class="hrow" style="gap:6px;flex:none"><button class="btn sm" data-a="editr" data-id="${esc(r.id)}">Edit</button><button class="btn sm bad" data-a="delrow" data-id="${esc(r.id)}" aria-label="Delete ${esc(r.name)}">Delete</button></span></div>`}).join('')}</div>`;
+ h+=`<div class="list">${R.map(r=>{const n=r.items.length;return `<div class="lrow"><button class="lname" data-a="viewr" data-id="${esc(r.id)}" aria-label="View ${esc(r.name)}"><b>${esc(r.name)} <span class="mut">›</span></b><br><small>${n} exercise${n===1?'':'s'}${(r.days||[]).length?' · '+esc(r.days.map(d=>WD[d]).join(' ')):''}</small></button><span class="hrow" style="gap:6px;flex:none"><button class="btn sm" data-a="editr" data-id="${esc(r.id)}">Edit</button><button class="btn sm pri" data-a="start" data-id="${esc(r.id)}">Start</button></span></div>`}).join('')}</div>`;
  h+=`<div class="gap" style="margin-top:16px"><button class="btn pri wide" data-a="newroutine">+ New workout</button></div>
- <h3 id="tpl">Templates</h3><p class="mut" style="margin-bottom:10px">A template adds a set of workouts you can change or delete. Nothing is added until you tap one.</p>
- <div class="gap">${Object.keys(TPL).map(k=>`<button class="btn wide" style="justify-content:space-between" data-a="tpl" data-id="${esc(k)}"><span>${esc(k)}</span><span class="mut">${TPL[k].length} workouts</span></button>`).join('')}</div>`;
+ <h3 id="tpl">Templates</h3><p class="mut" style="margin-bottom:10px">Tap a template to see its workouts, exercises and sets. Add them all, add one, or change one before adding it. Nothing is added until you choose.</p>
+ <div class="gap">${Object.keys(TPL).map(k=>`<button class="btn wide" style="justify-content:space-between" data-a="tplv" data-id="${esc(k)}"><span>${esc(k)}</span><span class="mut">${TPL[k].length} workouts ›</span></button>`).join('')}</div>`;
  return h;
 }
-function vEditR(r){
- let h=`<div class="hrow" style="margin-bottom:12px"><button class="btn ghost sm" data-a="backr">‹ Workouts</button><button class="btn sm" data-a="dupr" data-id="${esc(r.id)}">Duplicate</button></div>
+function vEditR(r,draft){
+ let h=draft?`<div class="hrow" style="margin-bottom:12px"><button class="btn ghost sm" data-a="draftback">‹ ${esc(S.draftK||'Template')}</button></div><p class="mut" style="margin-bottom:12px">Your copy of ${esc(r.name)} from the template. Change anything, then add it to your workouts or start it once. Nothing is saved until you choose.</p>`
+ :`<div class="hrow" style="margin-bottom:12px"><button class="btn ghost sm" data-a="backr">‹ ${S.viewR===r.id?esc(r.name):'Workouts'}</button><button class="btn sm" data-a="dupr" data-id="${esc(r.id)}">Duplicate</button></div>
  <label class="field">Workout name<input data-rf="name" value="${esc(r.name)}" placeholder="For example Upper A"></label>
  <div class="field" style="margin-top:12px">Days you usually train it (optional)<div class="days">${[1,2,3,4,5,6,0].map(d=>`<button data-a="day" data-d="${d}" class="${(r.days||[]).includes(d)?'on':''}">${WD[d]}</button>`).join('')}</div></div>
  <h3>Exercises</h3>`;
@@ -758,8 +806,9 @@ function vEditR(r){
  });
  h+=`<div class="gap" style="margin-top:14px"><button class="btn pri wide" data-a="raddex">+ Add exercises</button>
  <label class="field">Notes<textarea data-rf="note" rows="2" placeholder="Anything about this workout">${esc(r.note||'')}</textarea></label>
- <button class="btn pri wide" data-a="startr" data-id="${esc(r.id)}">Start this workout now</button>
- <button class="btn ghost bad" data-a="delr" data-id="${esc(r.id)}">Delete workout</button></div>`;
+ ${draft?`<button class="btn pri wide" data-a="draftsave">Add to my workouts</button><button class="btn wide" data-a="startr" data-id="draft">Start once without saving</button><button class="btn ghost" data-a="draftback">Cancel</button>`
+ :`<button class="btn pri wide" data-a="startr" data-id="${esc(r.id)}">Start this workout now</button>
+ <button class="btn ghost bad" data-a="delr" data-id="${esc(r.id)}">Delete workout</button>`}</div>`;
  return h;
 }
 /* history */
@@ -1449,20 +1498,18 @@ main.addEventListener('input',ev=>{
   else x[f]=v;
   saveCurSoon();return;
  }
- if(t.dataset.if){const r=curR();const it=t.closest('.it');if(!r||!it)return;const item=r.items[+it.dataset.i];if(!item)return;item[t.dataset.if]=num(t.value);saveProgSoon();return}
- if(t.dataset.rf){const r=curR();if(!r)return;r[t.dataset.rf]=t.value;saveProgSoon();return}
+ if(t.dataset.if){const r=curR();const it=t.closest('.it');if(!r||!it)return;const item=r.items[+it.dataset.i];if(!item)return;item[t.dataset.if]=num(t.value);saveRSoon();return}
+ if(t.dataset.rf){const r=curR();if(!r)return;r[t.dataset.rf]=t.value;saveRSoon();return}
  if(t.dataset.st){const k=t.dataset.st;const v=k==='sound'?t.value==='1':num(t.value);if(k!=='sound'&&(v===''||v<=0))return;st()[k]=v;saveProgSoon();return}
 });
 main.addEventListener('change',ev=>{const t=ev.target;if(t.dataset.a==='pex'){S.progEx=t.value;render()}if(t.dataset.a==='pha'||t.dataset.a==='phb'){S[t.dataset.a==='pha'?'phA':'phB']=t.value;const a=$('#main [data-a="pha"]'),b=$('#main [data-a="phb"]');if(a)S.phA=a.value;if(b)S.phB=b.value;photoFill()}if(t.id==='phv')S.phView=t.value;if(t.dataset.st==='sound'){st().sound=t.value==='1';saveProg()}});
-const curR=()=>S.prog.routines.find(x=>x.id===S.editR);
+const curR=()=>S.editR==='draft'?S.draft:S.prog.routines.find(x=>x.id===S.editR);
+const saveR=()=>{if(S.editR!=='draft')saveProg()};const saveRSoon=()=>{if(S.editR!=='draft')saveProgSoon()};
 function cleanGroups(items){const c={};items.forEach(i=>{if(i.group)c[i.group]=(c[i.group]||0)+1});items.forEach((i,k)=>{if(i.group&&(c[i.group]<2))i.group=''});
  items.forEach((i,k)=>{if(!i.group)return;const p=items[k-1],n=items[k+1];if((!p||p.group!==i.group)&&(!n||n.group!==i.group))i.group=''})}
 function newItem(exId){const x=ex(exId)||{};const c=x.kind==='cardio';return{exId,sets:c?1:3,repMin:c?30:8,repMax:c?30:12,rir:c||x.kind==='time'?'':2,rest:c?0:st().rest,group:''}}
 function applyTpl(k,replace){
- const add=[];
- for(const[n,days,items]of TPL[k]){const r={id:uid(),name:n,days,note:'',items:[]};let g='';
-  for(const[nm,s,a,b,rir,rest,plus]of items){const id=slug(nm);if(!ex(id))continue;const it={exId:id,sets:s,repMin:a,repMax:b,rir,rest,group:''};if(g){it.group=g;g=''}if(plus){g=g||uid();it.group=g}r.items.push(it)}
-  cleanGroups(r.items);add.push(r)}
+ const add=TPL[k].map((_,i)=>tplR(k,i)).filter(Boolean);S.tplV=null;
  if(replace)S.prog.routines=[];S.prog.routines.push(...add);saveProg();render();toast(replace?`Your workouts are now ${k}.`:`Added ${add.length} workouts. Edit or delete any of them.`);
 }
 function exportData(kind){
@@ -1508,7 +1555,15 @@ main.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;audioUnlock();
  const s=S.cur;
  switch(a){
- case 'start':case 'startr':if(S.cur){toast('Finish or discard the session in progress first');go('train');return}S.editR=null;startSession(id);scTop();return;
+ case 'start':case 'startr':{if(S.cur){toast('Finish or discard the session in progress first');go('train');return}const ro=id==='draft'?S.draft:null;if(id==='draft'&&!ro)return;S.draft=null;S.editR=null;S.viewR=null;S.tplV=null;startSession(ro?null:id,ro);scTop();return}
+ case 'viewr':S.viewR=id;S.editR=null;render();scTop();return;
+ case 'tplv':S.tplV=id;render();scTop();return;
+ case 'tplback':S.tplV=null;render();setTimeout(()=>{const t=$('#tpl');t&&t.scrollIntoView()},40);return;
+ case 'tpledit':{const r=tplR(id,+b.dataset.i);if(!r)return;S.draft=r;S.draft0=JSON.stringify(r);S.draftK=id;S.editR='draft';render();scTop();return}
+ case 'tpladd1':{const r=tplR(id,+b.dataset.i);if(r)addR(r);return}
+ case 'tplgo':{const r=tplR(id,+b.dataset.i);if(!r)return;if(S.cur){toast('Finish or discard the session in progress first');go('train');return}S.tplV=null;startSession(null,r);scTop();return}
+ case 'draftsave':{const r=S.draft;if(!r)return;addR(r,()=>{S.draft=null;S.editR=null;scTop()});return}
+ case 'draftback':{const leave=()=>{S.draft=null;S.editR=null;render();scTop()};if(S.draft&&JSON.stringify(S.draft)!==S.draft0){ask(`Leave without adding ${S.draft.name}?`,'Leave',leave,{sub:'Your changes to this copy are not kept.',cancel:'Keep editing'});return}leave();return}
  case 'free':startSession(null);return;
  case 'sharecard':shareCard(id);return;
  case 'closesum':S.summary=null;render();return;
@@ -1517,20 +1572,20 @@ main.addEventListener('click',ev=>{
  case 'tpl':if(!S.prog.routines.length){ask(`Add the “${id}” workouts?`,'Add workouts',()=>applyTpl(id),{sub:'You can change or delete each one afterwards.'});return}
   ask(`Use the “${id}” workouts?`,'Replace my workouts',()=>applyTpl(id,true),{danger:true,mid:{label:'Add next to mine',cb:()=>applyTpl(id)},sub:`Replace deletes your ${S.prog.routines.length} current workouts. Sessions you already logged stay in your history.`});return;
  case 'editr':S.editR=id;render();scTop();return;
- case 'backr':S.editR=null;render();return;
- case 'delrow':{const r=S.prog.routines.find(x=>x.id===id);if(!r)return;ask(`Delete the workout “${r.name}”?`,'Delete',()=>{S.prog.routines=S.prog.routines.filter(x=>x.id!==r.id);saveProg();render();toast('Workout deleted')},{danger:true,sub:'Sessions you already logged with it stay in your history.'});return}
+ case 'backr':if(S.editR)S.editR=null;else S.viewR=null;render();scTop();return;
+ case 'delrow':{const r=S.prog.routines.find(x=>x.id===id);if(!r)return;ask(`Delete the workout “${r.name}”?`,'Delete',()=>{S.prog.routines=S.prog.routines.filter(x=>x.id!==r.id);if(S.viewR===r.id)S.viewR=null;saveProg();render();toast('Workout deleted')},{danger:true,sub:'Sessions you already logged with it stay in your history.'});return}
  case 'dupr':{const r=curR();const c=clone(r);c.id=uid();c.name=r.name+' copy';S.prog.routines.push(c);saveProg();S.editR=c.id;render();toast('Copy made');return}
- case 'delr':{const r=curR();ask(`Delete the workout “${r.name}”?`,'Delete',()=>{S.prog.routines=S.prog.routines.filter(x=>x.id!==r.id);S.editR=null;saveProg();render()},{danger:true,sub:'Sessions you already logged with it stay in your history.'});return}
- case 'day':{const r=curR();const d=+b.dataset.d;r.days=r.days||[];const i=r.days.indexOf(d);i<0?r.days.push(d):r.days.splice(i,1);r.days.sort();b.classList.toggle('on');saveProgSoon();return}
- case 'raddex':openPicker('routine',ids=>{const r=curR();if(!r)return;ids.forEach(x=>r.items.push(newItem(x)));saveProg();render()},{multi:true});return;
- case 'iswap':{const r=curR();const i=+b.closest('.it').dataset.i;const it=r.items[i];const ox=ex(it.exId);openPicker('swap',ids=>{if(ids[0]!==it.exId){const nx=ex(ids[0]);it.exId=ids[0];saveProg();toast(`Swapped for ${nx?nx.name:'the new exercise'}`)}render()},{like:it.exId,title:'Swap '+(ox?ox.name:'exercise')});return}
+ case 'delr':{const r=curR();ask(`Delete the workout “${r.name}”?`,'Delete',()=>{S.prog.routines=S.prog.routines.filter(x=>x.id!==r.id);S.editR=null;if(S.viewR===r.id)S.viewR=null;saveProg();render()},{danger:true,sub:'Sessions you already logged with it stay in your history.'});return}
+ case 'day':{const r=curR();const d=+b.dataset.d;r.days=r.days||[];const i=r.days.indexOf(d);i<0?r.days.push(d):r.days.splice(i,1);r.days.sort();b.classList.toggle('on');saveRSoon();return}
+ case 'raddex':openPicker('routine',ids=>{const r=curR();if(!r)return;ids.forEach(x=>r.items.push(newItem(x)));saveR();render()},{multi:true});return;
+ case 'iswap':{const r=curR();const i=+b.closest('.it').dataset.i;const it=r.items[i];const ox=ex(it.exId);openPicker('swap',ids=>{if(ids[0]!==it.exId){const nx=ex(ids[0]);it.exId=ids[0];saveR();toast(`Swapped for ${nx?nx.name:'the new exercise'}`)}render()},{like:it.exId,title:'Swap '+(ox?ox.name:'exercise')});return}
  case 'iup':case 'idown':case 'irm':case 'ilink':case 'iunlink':{const r=curR();const i=+b.closest('.it').dataset.i;const it=r.items;
   if(a==='iup'&&i>0)[it[i-1],it[i]]=[it[i],it[i-1]];
   if(a==='idown'&&i<it.length-1)[it[i+1],it[i]]=[it[i],it[i+1]];
   if(a==='irm')it.splice(i,1);
   if(a==='ilink'&&it[i+1]){const g=it[i].group||it[i+1].group||uid();it[i].group=g;it[i+1].group=g}
   if(a==='iunlink')it[i].group='';
-  cleanGroups(it);saveProg();render();return}
+  cleanGroups(it);saveR();render();return}
  /* logger */
  case 'finish':finish();return;
  case 'discard':ask('Discard this session?','Discard',()=>{stopRest(false);const sid=s.id;S.cur=null;delSess(sid);render()},{danger:true,sub:'Its sets will not be saved.'});return;

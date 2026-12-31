@@ -134,6 +134,7 @@ nav.tabs a.on{color:var(--ink)}
 .wke{padding:2px 0 14px;display:flex;flex-direction:column;gap:8px}
 .wko{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--p2);border:1px solid var(--ln);border-radius:10px;padding:8px 10px}
 .wko>div{min-width:0}.wko small{color:var(--mut)}
+.wkt{display:flex;flex-direction:column;gap:8px}
 .wkstrip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:10px 0 12px}
 .wkstrip div{background:var(--p2);border:1px solid var(--ln);border-radius:9px;padding:6px 2px;text-align:center;font-size:11px;color:var(--dim);min-height:52px;display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:flex-start}
 .wkstrip div b{font-size:12px;color:var(--mut);font-weight:600}
@@ -419,13 +420,17 @@ const TPL={
   ['Zone 2',[3],[['Zone 2 Treadmill Walk',1,40,40,'',0]]],
   ['Pull',[4],[['Lat Pulldown',3,8,12,2,120],['Seated Cable Row',3,8,12,2,120],['Dumbbell Row',2,10,12,2,90],['Face Pull',3,12,15,1,60],['Reverse Pec Deck',2,12,15,1,60],['Hammer Curl',3,10,12,1,60]]],
   ['Push',[5],[['Machine Chest Press',3,8,10,2,120],['Pec Deck',3,12,15,1,75],['Seated Dumbbell Shoulder Press',3,8,10,2,90],['Cable Lateral Raise',3,12,15,1,60],['Overhead Cable Triceps Extension',3,10,12,1,60]]],
-  ['Lower B (posterior chain)',[6],[['Romanian Deadlift',3,8,10,2,150],['Hack Squat',3,8,10,2,150],['Leg Press',3,10,12,2,120],['Bulgarian Split Squat',2,8,10,2,90],['Lying Leg Curl',3,10,12,1,75],['Side Plank',2,30,45,'',45]]]]
+  ['Lower B (posterior chain)',[6],[['Romanian Deadlift',3,8,10,2,150],['Hack Squat',3,8,10,2,150],['Leg Press',3,10,12,2,120],['Bulgarian Split Squat',2,8,10,2,90],['Lying Leg Curl',3,10,12,1,75],['Side Plank',2,30,45,'',45]]]],
+ 'Cardio and core':[
+  ['Zone 2 cardio',[],[['Zone 2 Treadmill Walk',1,40,45,'',0]]],
+  ['Cardio mix',[],[['Rowing Machine',1,10,15,'',60],['Stationary Bike',1,15,20,'',60],['Stair Climber',1,10,10,'',0]]],
+  ['Core',[],[['Plank',3,30,45,'',45],['Dead Bug',3,10,12,'',45],['Pallof Press',3,10,12,1,45],['Side Plank',2,30,45,'',45]]]]
 };
 
 /* ---------- state ---------- */
 const emptyProg=()=>({routines:[],custom:{},settings:{rest:120,setSec:40,stepBar:2.5,stepDb:2,sound:true},updatedAt:0});
 const normProg=p=>{p=p||emptyProg();p.routines=Array.isArray(p.routines)?p.routines:[];p.custom=p.custom&&typeof p.custom==='object'?p.custom:{};p.settings=Object.assign({rest:120,setSec:40,stepBar:2.5,stepDb:2,sound:true},p.settings||{});return p};
-const S={viewR:null,tplV:null,weekV:false,weekSel:null,draft:null,prog:emptyProg(),body:{entries:[],updatedAt:0},sessions:{},cur:null,view:'train',editR:null,summary:null,hist:null,progEx:null,wk:0,menu:null,dl:null};
+const S={viewR:null,tplV:null,weekV:false,weekSel:null,weekAdd:null,draft:null,prog:emptyProg(),body:{entries:[],updatedAt:0},sessions:{},cur:null,view:'train',editR:null,summary:null,hist:null,progEx:null,wk:0,menu:null,dl:null};
 const st=()=>S.prog.settings;
 const ex=id=>(S.prog.custom&&S.prog.custom[id])||LIB[id]||null;
 const allEx=()=>[...Object.values(LIB),...Object.values(S.prog.custom||{})].sort((a,b)=>a.name.localeCompare(b.name));
@@ -809,6 +814,10 @@ function weekCard(){const td=new Date().getDay();const n=WK.filter(d=>onDay(d).l
  return `<div class="card" style="margin-bottom:14px"><div class="hrow"><b>My week</b><small class="mut">${n} training day${n===1?'':'s'} · ${7-n} rest</small></div>
  <div class="wkstrip">${WK.map(d=>{const w=onDay(d);return `<div class="${w.length?'on':''} ${d===td?'td':''}"><b>${WD[d]}</b>${w.length?w.map(r=>`<span>${esc(r.name)}</span>`).join(''):'Rest'}</div>`}).join('')}</div>
  <button class="btn wide" data-a="myweek">Change training days</button></div>`}
+/* template workouts to put on one day; cardio first since it is the usual rest-day filler */
+function wkTplHTML(d){const ks=Object.keys(TPL).sort((a,b)=>(b==='Cardio and core')-(a==='Cardio and core'));
+ return `<div class="wkt"><p class="mut" style="margin:2px 0 4px;font-size:13px">A copy goes into your workouts on ${WDL[d]}. You can change it after with Edit.</p>${ks.map(k=>`<div class="grp" style="position:static;background:none;padding:8px 0 2px">${esc(k)}</div>${TPL[k].map((_,i)=>{const r=tplR(k,i);if(!r)return'';const n=r.items.length;
+  return `<div class="wko"><div><b>${esc(r.name)}</b><br><small>${n} exercise${n===1?'':'s'} · ${esc(r.items.slice(0,3).map(q=>(ex(q.exId)||{}).name).filter(Boolean).join(', '))}${n>3?' …':''}</small></div><button class="btn sm pri" data-a="wktpl" data-id="${esc(k)}" data-i="${i}" data-d="${d}">Add</button></div>`}).join('')}`).join('')}</div>`}
 function vWeek(){const R=S.prog.routines;const td=new Date().getDay();const n=WK.filter(d=>onDay(d).length).length;
  let h=`<div class="hrow" style="margin-bottom:12px"><button class="btn ghost sm" data-a="weekback">‹ Workouts</button></div>
  <div class="toprow"><div><h1>My week</h1><small>${n} training day${n===1?'':'s'} and ${7-n} rest day${7-n===1?'':'s'}. Tap a day to change what you train on it.</small></div></div>`;
@@ -821,11 +830,13 @@ function vWeek(){const R=S.prog.routines;const td=new Date().getDay();const n=WK
      :other.length?`<button class="btn sm pri" data-a="wkset" data-m="move" data-id="${esc(r.id)}" data-d="${d}">Move here</button><button class="btn sm" data-a="wkset" data-m="add" data-id="${esc(r.id)}" data-d="${d}" aria-label="Also train ${esc(r.name)} on ${WDL[d]}">Also here</button>`
      :`<button class="btn sm pri" data-a="wkset" data-m="add" data-id="${esc(r.id)}" data-d="${d}">Add here</button>`;
     return `<div class="wko"><div><b>${esc(r.name)}</b>${on?' <span style="color:var(--ok)">✓</span>':''}<br><small>${esc(where)}</small></div><span class="hrow" style="gap:6px;flex:none">${btns}</span></div>`}).join('')}
+   <div class="hrow" style="gap:8px;margin-top:4px"><button class="btn sm" style="flex:1" data-a="wkadd" data-d="${d}" aria-expanded="${S.weekAdd===d}">+ From a template</button><button class="btn sm" style="flex:1" data-a="wknew" data-d="${d}">+ New workout</button></div>
+   ${S.weekAdd===d?wkTplHTML(d):''}
    ${w.length?`<button class="btn ghost sm" data-a="wkrest" data-d="${d}">Make ${WDL[d]} a rest day</button>`:''}</div>`}
   return x+'</div>'}).join('')}</div></div>`;
  const none=R.filter(r=>!(r.days||[]).length);
  if(none.length)h+=`<p class="mut" style="margin-top:12px">Not on any day yet: ${esc(none.map(r=>r.name).join(', '))}. You can still start ${none.length===1?'it':'them'} any time from Train.</p>`;
- h+=`<p class="dim" style="margin-top:12px;font-size:13px">Move here takes the workout off its other days. Also here keeps them and adds this one. Train shows each day's workout, and your history doesn't change.</p>`;
+ h+=`<p class="dim" style="margin-top:12px;font-size:13px">Move here takes the workout off its other days. Also here keeps them and adds this one. From a template and New workout add a workout just for that day, for example cardio on a rest day. Train shows each day's workout, and your history doesn't change.</p>`;
  return h}
 function vRoutines(){
  if(S.editR==='draft'){if(S.draft)return vEditR(S.draft,true);S.editR=null}
@@ -845,7 +856,7 @@ function vRoutines(){
 }
 function vEditR(r,draft){
  let h=draft?`<div class="hrow" style="margin-bottom:12px"><button class="btn ghost sm" data-a="draftback">‹ ${esc(S.draftK||'Template')}</button></div><p class="mut" style="margin-bottom:12px">Your copy of ${esc(r.name)} from the template. Change anything, then add it to your workouts or start it once. Nothing is saved until you choose.</p>`
- :`<div class="hrow" style="margin-bottom:12px"><button class="btn ghost sm" data-a="backr">‹ ${S.viewR===r.id?esc(r.name):'Workouts'}</button><button class="btn sm" data-a="dupr" data-id="${esc(r.id)}">Duplicate</button></div>
+ :`<div class="hrow" style="margin-bottom:12px"><button class="btn ghost sm" data-a="backr">‹ ${S.viewR===r.id?esc(r.name):S.weekV?'My week':'Workouts'}</button><button class="btn sm" data-a="dupr" data-id="${esc(r.id)}">Duplicate</button></div>
  <label class="field">Workout name<input data-rf="name" value="${esc(r.name)}" placeholder="For example Upper A"></label>
  <div class="field" style="margin-top:12px">Days you usually train it (optional)<div class="days">${[1,2,3,4,5,6,0].map(d=>`<button data-a="day" data-d="${d}" class="${(r.days||[]).includes(d)?'on':''}">${WD[d]}</button>`).join('')}</div></div>
  <h3>Exercises</h3>`;
@@ -1628,7 +1639,13 @@ main.addEventListener('click',ev=>{
  case 'editr':S.editR=id;render();scTop();return;
  case 'myweek':S.weekV=true;S.weekSel=null;S.editR=null;S.viewR=null;S.tplV=null;S.draft=null;go('workouts');scTop();return;
  case 'weekback':S.weekV=false;S.weekSel=null;render();scTop();return;
- case 'wkday':{const d=+b.dataset.d;S.weekSel=S.weekSel===d?null:d;render();return}
+ case 'wkday':{const d=+b.dataset.d;S.weekSel=S.weekSel===d?null:d;S.weekAdd=null;render();return}
+ case 'wkadd':{const d=+b.dataset.d;S.weekAdd=S.weekAdd===d?null:d;render();return}
+ case 'wknew':{const d=+b.dataset.d;const r={id:uid(),name:'New workout',days:[d],note:'',items:[]};S.prog.routines.push(r);saveProg();S.weekAdd=null;S.editR=r.id;render();scTop();setTimeout(()=>{const i=$('[data-rf="name"]');if(i){i.focus();i.select()}},80);return}
+ case 'wktpl':{const d=+b.dataset.d;const r=tplR(id,+b.dataset.i);if(!r)return;r.days=[d];const nm=x=>String(x||'').trim().toLowerCase();const same=S.prog.routines.find(x=>nm(x.name)===nm(r.name));
+  const put=()=>{S.prog.routines.push(r);saveProg();S.weekAdd=null;render();toast(`${r.name} added on ${WDL[d]}`)};
+  if(!same){put();return}
+  ask(`You already have a workout called “${same.name}”.`,`Use mine on ${WDL[d]}`,()=>{const ds=same.days||[];if(!ds.includes(d))ds.push(d);same.days=ds.sort((a,c)=>a-c);saveProg();S.weekAdd=null;render();toast(`${same.name} added on ${WDL[d]}`)},{mid:{label:'Add the template as a second one',cb:()=>{r.name=r.name+' 2';put()}}});return}
  case 'wkset':{const r=S.prog.routines.find(x=>x.id===id);if(!r)return;const d=+b.dataset.d,m=b.dataset.m;let ds=(r.days||[]).slice();
   if(m==='rm')ds=ds.filter(z=>z!==d);else if(m==='move')ds=[d];else if(!ds.includes(d))ds.push(d);
   r.days=ds.sort((a,c)=>a-c);saveProg();render();toast(m==='rm'?`${r.name} taken off ${WDL[d]}`:m==='move'?`${r.name} moved to ${WDL[d]}`:`${r.name} added on ${WDL[d]}`);return}

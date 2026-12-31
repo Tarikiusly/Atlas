@@ -2000,7 +2000,7 @@ function fcAnalyze(F,kind,name){const K=FCK[kind];const out={kind,name,frames:F.
  return out}
 
 /* ---------- loading the tracker ---------- */
-let fcLM=null,fcLoading=null,fcTs=0;
+let fcLM=null,fcLoading=null,fcTs=0,fcCPU=false;
 const fcIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 async function fcModelBytes(){let c=null;try{c=await caches.open('atlas-fc-model')}catch(e){}
  if(c){const hit=await c.match(FCMODEL);if(hit)return new Uint8Array(await hit.arrayBuffer())}
@@ -2011,9 +2011,9 @@ function fcModel(){if(fcLM)return Promise.resolve(fcLM);if(fcLoading)return fcLo
  fcLoading=(async()=>{let last=null;const bytes=await fcModelBytes();
   for(const v of FCVER){try{const base=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${v}`;
    const mp=await import(base+'/vision_bundle.mjs');const fs=await mp.FilesetResolver.forVisionTasks(base+'/wasm');
-   for(const d of fcIOS()?['CPU','GPU']:['GPU','CPU']){try{
+   for(const d of fcCPU?['CPU']:fcIOS()?['CPU','GPU']:['GPU','CPU']){try{
     const lm=await mp.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetBuffer:bytes,delegate:d},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5});
-    lm.__info=v+' '+d;fcLM=lm;return lm}catch(e){last=e}}}catch(e){last=e}}
+    lm.__info=v+' '+d;lm.__d=d;fcLM=lm;return lm}catch(e){last=e}}}catch(e){last=e}}
   fcLoading=null;throw last||new Error('tracker failed')})();
  return fcLoading}
 
@@ -2058,7 +2058,7 @@ function fcOut(){const o=$('#fcout');if(!o||!FC)return;const K=FCK[FC.kind];
    ${r.unclear?`<br><small class="warnt">Too unclear to judge this rep</small>`:`${r.v?`<br><small>${esc(r.v)}</small>`:''}${r.f.map(x=>`<br><small class="warnt">⚠ ${esc(x[1])}</small>`).join('')}${!r.f.length?`<br><small class="okt">✓ ${esc(r.ok.length?r.ok.join(', ')+' looked fine':'Nothing flagged')}</small>`:''}`}</div><span class="mut">▶</span></button>`).join('')}</div>`;
   if(FC.key&&S.cur&&findE(FC.key))h+=`<div style="margin-top:14px"><button class="btn wide" data-fc="note">${FC.noted?'Added to the note ✓':'Add the result to this exercise’s note'}</button></div>`}
  h+=`<h3>What it can’t see</h3><div class="card"><p class="mut">${esc(K.cant)} This is an automated estimate from a body-tracking model, not a coach’s eye.</p></div>
-  <div class="gap" style="display:flex;flex-direction:column;gap:8px;margin-top:16px"><button class="btn wide" data-fc="again">Check another video</button><button class="btn ghost wide" data-fc="close">Close</button></div>`;
+  <div class="gap" style="display:flex;flex-direction:column;gap:8px;margin-top:16px"><button class="btn wide" data-fc="again">Check another video</button><button class="btn ghost wide" data-fc="close">Close</button></div>${FC.info?`<p class="dim" style="font-size:11px;margin-top:14px">Tracker ${esc(FC.info)}</p>`:''}`;
  o.innerHTML=h}
 function fcNoteText(){const R=FC.res;const K=FCK[FC.kind];const d=new Date();const n=R.reps.length;
  return `Form check ${d.getDate()} ${MO[d.getMonth()]}: ${n} rep${n===1?'':'s'}${R.tips.length?'. '+R.tips.map(x=>x.txt.split('.')[0]).join('. '):', nothing flagged'}.`}
@@ -2114,6 +2114,9 @@ async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInl
  if(!played){/* no frame callbacks: step through the video by seeking, 10 frames a second */
   for(let t=0;t<dur;t+=.1){if(FC!==myFC||FC.cancel)throw 'cancel';v.currentTime=t;try{await fcOnce(v,'seeked',4000)}catch(e){continue}detect(t);FC.prog=t/dur;const pb=$('#fcout .fcbar i');if(pb)pb.style.width=r0(FC.prog*100)+'%'}}
  if(FC!==myFC)throw 'cancel';
+ if(lm.__d==='GPU'&&F.length>=10&&!F.some(f=>f.p)&&!FC.retried){/* some GPUs give empty results: run again on the CPU */
+  FC.retried=true;fcCPU=true;fcLM=null;fcLoading=null;try{lm.close()}catch(e){}v.pause();return fcRun()}
+ FC.info=`${lm.__info} · ${F.length} frames · ${r0(F.length/Math.max(.1,(F.length?F[F.length-1].t-F[0].t:0)))} a second of video`;
  FC.res=fcAnalyze(F,FC.kind,FC.name);FC.step='res';
  v.controls=true;v.playbackRate=1;try{v.currentTime=FC.res.reps.length?Math.max(0,FC.res.reps[0].s-.3):0}catch(e){}
  const draw=()=>fcDrawAt(v.currentTime);v.addEventListener('seeked',draw);v.addEventListener('timeupdate',draw);

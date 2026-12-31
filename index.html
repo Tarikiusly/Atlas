@@ -1683,7 +1683,7 @@ main.addEventListener('click',ev=>{
  case 'canceledit':{const sid=s.id;clearTimeout(tCur);S.cur=null;if(S.backup&&S.backup.id===sid){S.sessions[sid]=S.backup;saveSess(S.backup)}S.backup=null;S.hist=sid;go('history');return}
  case 'addex':openPicker('session',ids=>{ids.forEach(x=>s.entries.push(mkEntry(x,newItem(x))));saveCurSoon();render();setTimeout(()=>$('#sc').scrollTop=$('#sc').scrollHeight,50)},{multi:true});return;
  case 'menu':S.menu=S.menu===b.dataset.k?null:b.dataset.k;patchBlock(findE(b.dataset.k));return;
- case 'mform':{const e=findE(b.dataset.k);if(!e)return;S.menu=null;patchBlock(e);const k=fcKind(ex(e.exId)||e);if(k==='bench')fcOpen({step:'bench',name:e.name});else if(k)fcOpen({kind:k,name:e.name,key:e.key});return}
+ case 'mform':{const e=findE(b.dataset.k);if(!e)return;S.menu=null;patchBlock(e);const k=fcKind(ex(e.exId)||e);if(k)fcOpen({kind:k,name:e.name,key:e.key});return}
  case 'mup':case 'mdown':case 'mrm':case 'mlink':case 'munlink':case 'mswap':{const e=findE(b.dataset.k);const E=s.entries;const i=E.indexOf(e);
   if(a==='mswap'){S.menu=null;openPicker('swap',ids=>swapEntry(e,ids[0]),{like:e.exId,title:'Swap '+e.name});return}
   if(a==='mrm'){ask(`Remove ${e.name} from this session?`,'Remove',()=>{E.splice(E.indexOf(e),1);cleanGroups(E);S.menu=null;saveCurSoon();render()},{danger:true});return}
@@ -1791,15 +1791,17 @@ const FCK={
  row:{n:'Row',sig:'elbow',pk:-1,ph:['pull','return'],need:['sh','el','wr','hip'],ex:'Barbell, dumbbell, T-bar, cable and machine rows',
   film:'Film from the side, with the arm nearer the phone doing the work for one-arm rows.',
   cant:'It can’t see your shoulder blades, so “squeeze at the top” is judged from your elbow only.'},
+ bench:{n:'Bench press',sig:'elbow',pk:-1,ph:['down','up'],need:['sh','el','wr'],ex:'Barbell, dumbbell, incline and machine presses',
+  film:'Film from the side at bench height, 2 to 3 metres away, so your near arm, shoulder and hip show. Stand the phone past the end of the bar, so the rack and plates don’t hide your arm.',
+  cant:'It can’t see elbow flare, your arch, your grip width or your far arm. Those need a view from above or from your head end. The bench and plates can hide your arm, so readings are rougher than for squats.'},
  pushup:{n:'Push-up',sig:'elbow',pk:-1,ph:['down','up'],need:['sh','el','wr','hip','an'],ex:'Push-ups',
   film:'Film from the side at floor level, a few metres away, so your head and feet both show.',
   cant:'It can’t see your hand position or how far your chest is from the floor, only your elbow angle.'}
 };
-const FCNO={bench:'Bench press isn’t covered. Lying on a bench, the bar and your arms hide your shoulders from a phone camera, and the tracker is built for people standing, sitting or on the floor, so its depth and bar path readings would be guesswork. A side video still helps you check depth and bar path yourself.'};
-/* which check fits an exercise; '' = none, 'bench' = explained but not checked */
+/* which check fits an exercise; '' = none */
 function fcKind(x){const n=(x&&x.name)||'';if(!x||x.kind==='cardio'||x.kind==='time')return '';
  if(/push-up/i.test(n))return 'pushup';
- if(/bench|chest press|incline (machine|dumbbell) press|decline dumbbell/i.test(n))return 'bench';
+ if(/bench|chest press|incline (machine|dumbbell) press|decline dumbbell|incline press/i.test(n))return 'bench';
  if(/leg press|step-up|inverted|upright|calf/i.test(n))return '';
  if(/lunge|split squat/i.test(n))return 'lunge';
  if(/squat/i.test(n))return 'squat';
@@ -1842,6 +1844,7 @@ function fcMeasure(F,kind,V){const K=FCK[kind];const s=V.s;
    const mf=to.v>.3?(an.x+to.x)/2:an.x;m.barPx=(wr.x-mf)*facing;
    if(kn.v>.3&&an.v>.3){const sd=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;const u=l?Math.max(0,Math.min(1,((wr.x-a.x)*dx+(wr.y-a.y)*dy)/l)):0;return Math.hypot(wr.x-a.x-u*dx,wr.y-a.y-u*dy)};m.legPx=Math.min(sd(hip,kn),sd(kn,an))}}
   if(he.v>.3&&to.v>.3)m.heelPx=to.y-he.y;
+  if(kind==='bench'&&hip.v>.5&&wr.v>.3&&tl>0)m.along=((wr.x-sh.x)*(hip.x-sh.x)+(wr.y-sh.y)*(hip.y-sh.y))/(tl*tl);/* 0 over the shoulders, 1 over the hips */
   if(an.v>.3&&Math.abs(an.x-sh.x)>1){m.line=fang(sh,hip,an);m.sagPx=hip.y-(sh.y+(an.y-sh.y)*(hip.x-sh.x)/(an.x-sh.x))}/* + hips below the shoulder-ankle line */
   /* front view: knee width vs ankle width, hip shift */
   const P=i=>p[i];
@@ -1908,6 +1911,12 @@ const FCTIP={
  swing:'Keep your torso still and pull with your back. If you need to swing, the weight is too heavy for now.',
  short:'Pull until your elbows pass your body, then squeeze your shoulder blades together.',
  nostretch:'Let your arms straighten and your shoulders reach forward at the start of each rep.',
+ bshallow:'Lower the bar until it touches your chest, then press. Use a lighter weight if you can’t reach it.',
+ bshallowd:'Lower the dumbbells until they’re about level with your chest.',
+ block:'Press until your arms are straight at the top.',
+ bhigh:'Bring the bar down to your lower chest, around nipple height, not toward your neck.',
+ blow:'Bring the bar down a little higher, to your lower chest rather than your belly.',
+ bfin:'Press the bar up and slightly back, so it finishes over your shoulders.',
  sag:'Squeeze your glutes and brace your abs so your body stays one straight line.',
  pike:'Lower your hips so your body makes a straight line from head to heels.',
  pshallow:'Lower until your chest is about a fist from the floor.',
@@ -1960,6 +1969,12 @@ function fcCheck(kind,V,ctx,r){const{t,S}=ctx;const s=r.s,p=r.p,e=r.e,s0=r.s0!=n
   const tq=at('torso',p);if(isFinite(tq))v+=` · torso ${r0(tq)}° from upright`;
   const supp=/chest-supported|machine/i.test(nm);const sw=mx('torso',s0,e)-mn('torso',s0,e);if(!supp&&isFinite(sw)&&sw>14)f.push(['swing',`Torso moved ${r0(sw)}° during the rep`]);
   const st=restMax('elbow');if(isFinite(st)&&st<145)f.push(['nostretch',`Arms only straightened to ${r0(st)}°`])}
+ if(kind==='bench'){const el=at('elbow',p);const db=/dumbbell/i.test(nm),fixed=/machine|smith/i.test(nm),inc=/incline/i.test(nm);
+  if(isFinite(el)){v=`elbows ${r0(el)}° at the bottom`;if(el>100)f.push([db?'bshallowd':'bshallow',`Elbows only bent to ${r0(el)}°`]);else ok.push('Depth')}
+  const top=restMax('elbow');if(isFinite(top)&&top<155&&!r.open)f.push(['block',`Arms only straightened to ${r0(top)}°`]);
+  if(!fixed&&!db){const lo=at('along',p);if(isFinite(lo)){v+=` · bar ${lo<.15?'near your neck':lo<(inc?.45:.7)?'at your chest':'low on your body'}`;if(lo<(inc?-.05:.05))f.push(['bhigh','Bar came down toward your neck']);else if(lo>(inc?.6:.85))f.push(['blow','Bar came down toward your belly'])}
+   const fin=Math.min(at('along',e1),at('along',s0));if(isFinite(fin)&&fin>.4)f.push(['bfin','Bar finished over your chest, not your shoulders'])}
+  if(tA<.5)f.push(['fast',`Fast way down (${s1(tA)} s)`])}
  if(kind==='pushup'){const el=at('elbow',p);if(isFinite(el)){v=`elbows ${r0(el)}° at the bottom`;if(el>100)f.push(['pshallow',`Elbows only bent to ${r0(el)}°`]);else ok.push('Depth')}
   const sg=rng('sag',s0,e);const lo=Math.min(...sg),hi=Math.max(...sg);if(sg.length&&hi>.1)f.push(['sag','Hips sagging']);else if(sg.length&&lo<-.14)f.push(['pike','Hips high']);
   const top=restMax('elbow');if(isFinite(top)&&top<150&&!r.open)f.push(['plock',`Arms only straightened to ${r0(top)}°`]);
@@ -1977,7 +1992,7 @@ function fcAnalyze(F,kind,name){const K=FCK[kind];const out={kind,name,frames:F.
  const M=fcMeasure(F,kind,V);
  const used=M.filter(Boolean).length;out.clear=F.length?used/F.length:0;
  if(used<8||out.clear<.4){out.unclear=true;return out}
- const t=F.map(f=>f.t);const keys=['knee','hipA','elbow','torso','torsoS','thigh','hipY','hipY2','wrUp','wrFwd','bar','barLeg','heel','sag','kneeIn','kneeMin','shift'];
+ const t=F.map(f=>f.t);const keys=['along','knee','hipA','elbow','torso','torsoS','thigh','hipY','hipY2','wrUp','wrFwd','bar','barLeg','heel','sag','kneeIn','kneeMin','shift'];
  const S={};for(const k of keys)S[k]=fcSeries(F,M,k);
  S.shiftAbs=S.shift.map(Math.abs);
  let sig=K.sig,pk=K.pk;if(V.view==='front'&&(kind==='squat'||kind==='lunge'))sig='hipY2';
@@ -2034,9 +2049,8 @@ function fcClose(){if(!FC)return;FC.cancel=true;const v=$('#fcvid');if(v){try{v.
 function fcHead(title,back){return `<div class="shh"><div class="hrow"><button class="btn ghost sm" data-fc="${back?'back':'close'}">${back?'‹ Back':'Close'}</button><b>${esc(title)}</b><span style="width:60px"></span></div></div>`}
 function fcRender(){const el=$('#fc');if(!el||!FC)return;const K=FCK[FC.kind];
  if(FC.step==='pick'){el.innerHTML=fcHead('Form check')+`<div class="shb"><p class="mut" style="margin:14px 0">Film one set, and Atlas tracks your body to count reps and check the angles that matter for the lift. The video stays on this phone. Nothing is uploaded.</p>
-  <h3>Which lift?</h3><div class="list">${Object.entries(FCK).map(([k,x])=>`<button class="exo" data-fc="kind" data-k="${k}"><span class="exi" aria-hidden="true"><svg viewBox="0 0 24 24">${EXI[{squat:'squat',lunge:'lunge',dead:'hinge',rdl:'hinge',thrust:'thrust',ohp:'vpress',row:'row',pushup:'hpress'}[k]]||EXI.gen}</svg></span><span class="exb"><b>${esc(x.n)}</b><br><small>${esc(x.ex)}</small></span></button>`).join('')}</div>
-  <p class="mut" style="margin-top:14px">${esc(FCNO.bench)}</p></div>`;return}
- if(FC.step==='bench'){el.innerHTML=fcHead('Form check')+`<div class="shb"><h2 style="margin-top:16px">${esc(FC.name||'Bench press')}</h2><p style="margin-top:10px">${esc(FCNO.bench)}</p><div style="margin-top:18px"><button class="btn wide" data-fc="close">Close</button></div></div>`;return}
+  <h3>Which lift?</h3><div class="list">${Object.entries(FCK).map(([k,x])=>`<button class="exo" data-fc="kind" data-k="${k}"><span class="exi" aria-hidden="true"><svg viewBox="0 0 24 24">${EXI[{squat:'squat',lunge:'lunge',dead:'hinge',rdl:'hinge',thrust:'thrust',ohp:'vpress',row:'row',bench:'hpress',pushup:'hpress'}[k]]||EXI.gen}</svg></span><span class="exb"><b>${esc(x.n)}</b><br><small>${esc(x.ex)}</small></span></button>`).join('')}</div>
+</div>`;return}
  if(FC.step==='film'){el.innerHTML=fcHead('Form check',!FC.name)+`<div class="shb"><h2 style="margin-top:16px">${esc(FC.name||K.n)}</h2>${FC.name&&FC.name!==K.n?`<p class="mut">Checked as a ${esc(K.n.toLowerCase())}</p>`:''}
   <h3>How to film</h3><div class="card"><ol class="fcol">
    <li>${esc(K.film)}</li>

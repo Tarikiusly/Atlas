@@ -14,14 +14,14 @@
 <meta name="theme-color" content="#111111">
 <meta name="claude:search" content="A personal gym training app for building workouts, logging sets with weight, reps, RPE and RIR during a session, and tracking progress. It has an exercise library filtered by equipment and muscle, custom exercises, supersets, suggested weights and a manual rest timer. History, strength and volume charts, personal records and a body weight log, in a dark minimal phone layout like a lifting log or workout tracker.">
 <style>
-:root{color-scheme:dark;--bg:#111;--p1:#191919;--p2:#222;--ln:#2a2a2a;--ink:#f2f2f2;--mut:#9b9b9b;--dim:#6b6b6b;--ac:#378ADD;--acd:#1d3a57;--acm:#2a6199;--acl:#a9c6e6;--ok:#3fb27f;--okd:#173527;--warn:#e0a03a;--bad:#e5534b}
+:root{color-scheme:dark;--bg:#111;--p1:#191919;--p2:#222;--ln:#2a2a2a;--ink:#f2f2f2;--mut:#b4b4b4;--dim:#909090;--ac:#378ADD;--acd:#1d3a57;--acm:#2a6199;--acl:#a9c6e6;--ok:#3fb27f;--okd:#173527;--warn:#e0a03a;--bad:#e5534b}
 *{box-sizing:border-box;min-width:0}
 html,body{background:var(--bg);height:100%}
 body{margin:0;position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
 h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.01em}
 h1{font-size:26px;line-height:1.15}
 h2{font-size:18px;line-height:1.25}
-h3{font-size:13px;font-weight:600;color:var(--mut);margin:26px 0 8px}
+h3{font-size:14px;font-weight:650;color:#d2d2d2;margin:26px 0 8px}
 p{margin:0}
 small,.mut{color:var(--mut);font-size:13px}
 .dim{color:var(--dim)}
@@ -936,12 +936,13 @@ function allRecords(){const rec=[];const runB={},runH={};
   runB[e.exId]=Math.max(runB[e.exId]||0,b);runH[e.exId]=Math.max(runH[e.exId]||0,hv)}
  return rec}
 function pWeek(all){
- let h=recHTML();
+ let h='';
  const W=weekData(S.wk),P=weekData(S.wk-1);
  const dv=(a,b)=>b?`<span class="${a>=b?'up':'down'}">${a>=b?'+':''}${Math.round((a-b)/b*100)}%</span> vs week before`:'';
- h+=`<div class="hrow" style="margin-top:22px"><button class="btn sm ghost" data-a="wk-" aria-label="Previous week">‹</button><b>${S.wk===0?'This week':'Week of '+esc(sdate(ymd(W.ws)))}</b><button class="btn sm ghost" data-a="wk+" ${S.wk>=0?'disabled':''} aria-label="Next week">›</button></div>
+ h+=`<div class="hrow" style="margin-top:14px"><button class="btn sm ghost" data-a="wk-" aria-label="Previous week">‹</button><b>${S.wk===0?'This week':'Week of '+esc(sdate(ymd(W.ws)))}</b><button class="btn sm ghost" data-a="wk+" ${S.wk>=0?'disabled':''} aria-label="Next week">›</button></div>
  <div class="kv" style="margin:12px 0"><div><b>${W.ss.length}</b><span>sessions</span></div><div><b>${Math.round(W.sets)}</b><span>hard sets</span></div><div><b>${esc(ton(W.vol))}</b><span>volume</span></div></div><p class="mut">${dv(W.vol,P.vol)}</p>`;
  h+=heatHTML(W);
+ h+=recHTML();
  h+=balHTML();
  const ms=Object.entries(W.mus).filter(([k])=>k!=='Cardio').sort((a,b)=>b[1]-a[1]);
  h+=`<h3>Hard sets per muscle</h3>`;
@@ -1007,7 +1008,7 @@ function recCap(R){const m=S.recSel;
  const r=R[m];if(!r)return `<b>${esc(m)}</b>: ready. Not trained in the last 7 days.`;
  return `<b>${esc(m)}</b>: about ${r.pc}% recovered. ${esc(r.name)} on ${esc(dtime(r.end))} gave it ${esc(nf(r.sets))} hard set${r.sets===1?'':'s'}${r.pc<100?`, so it should be ready around ${esc(dtime(r.ready))}`:''}.`}
 function recHTML(){const R=recovery();
- return `<h3 style="margin-top:18px">Recovery right now</h3><div class="hmap"><div class="bmfig">${['Front','Back'].map(s=>`<div>${recSVG(s,R,S.recSel)}<small>${s}</small></div>`).join('')}</div>
+ return `<h3 style="margin-top:18px">Recovery right now</h3>${S.wk!==0?'<p class="mut" style="margin-top:-4px">This map shows today, not the week picked above.</p>':''}<div class="hmap"><div class="bmfig">${['Front','Back'].map(s=>`<div>${recSVG(s,R,S.recSel)}<small>${s}</small></div>`).join('')}</div>
  <p class="mut" id="rccap" style="margin-top:6px">${recCap(R)}</p>
  <div class="hleg">${RB.map((t,i)=>`<span><i class="rc${i}"></i>${t}</span>`).join('')}</div>
  <p class="dim" style="font-size:12px;margin-top:6px">An estimate from your logged sets: about a day plus 6 hours for each hard set, up to 4 days. Sleep and soreness matter too.</p></div>`}
@@ -1200,15 +1201,15 @@ function reportCanvas(R){const A=perStats(R.a,R.b),B=perStats(R.p[0],R.p[1]);if(
  g.fillStyle=AC;rr(P,P,56,56,14);g.fill();g.strokeStyle='#fff';g.lineWidth=5;g.lineCap='round';g.beginPath();
  [[P+16,P+18,P+16,P+38],[P+40,P+18,P+40,P+38],[P+9,P+23,P+9,P+33],[P+47,P+23,P+47,P+33],[P+16,P+28,P+40,P+28]].forEach(([a,b,x,y])=>{g.moveTo(a,b);g.lineTo(x,y)});g.stroke();
  font(600,32);g.fillStyle='#f2f2f2';g.textBaseline='middle';g.fillText('Atlas',P+76,P+28);g.textBaseline='alphabetic';
- font(700,92);g.fillText(fit(R.kind==='month'?`${R.l} ${R.a.getFullYear()}`:R.l,IW),P,P+200);font(500,32);g.fillStyle='#9b9b9b';g.fillText(R.kind==='month'?'Month in training':'Year in training',P,P+252);
+ font(700,92);g.fillText(fit(R.kind==='month'?`${R.l} ${R.a.getFullYear()}`:R.l,IW),P,P+200);font(500,32);g.fillStyle='#b4b4b4';g.fillText(R.kind==='month'?'Month in training':'Year in training',P,P+252);
  const st=[[String(A.n),'workouts'],[hm(A.ms),'training time'],[ton(A.vol),'volume lifted'],[String(A.recs.length),A.recs.length===1?'new record':'new records']];
  const bw=(IW-24)/2,bh=150;st.forEach(([v,l],i)=>{const x=P+(i%2)*(bw+24),y=P+300+Math.floor(i/2)*(bh+24);g.fillStyle='#191919';rr(x,y,bw,bh,28);g.fill();g.strokeStyle='#2a2a2a';g.lineWidth=2;g.stroke();
-  font(700,60);g.fillStyle=i===3&&A.recs.length?'#e0a03a':'#f2f2f2';g.fillText(fit(v,bw-56),x+28,y+80);font(500,28);g.fillStyle='#9b9b9b';g.fillText(l,x+28,y+124)});
+  font(700,60);g.fillStyle=i===3&&A.recs.length?'#e0a03a':'#f2f2f2';g.fillText(fit(v,bw-56),x+28,y+80);font(500,28);g.fillStyle='#b4b4b4';g.fillText(l,x+28,y+124)});
  let y=P+300+2*(bh+24)+60;
- if(te.length){font(600,28);g.fillStyle='#9b9b9b';g.fillText('Most trained',P,y);y+=56;const mx=te[0][1];
-  for(const[n,v]of te){font(600,32);g.fillStyle='#f2f2f2';g.fillText(fit(n,IW-200),P,y);g.textAlign='right';font(500,30);g.fillStyle='#9b9b9b';g.fillText(`${v} sets`,W-P,y);g.textAlign='left';
+ if(te.length){font(600,28);g.fillStyle='#b4b4b4';g.fillText('Most trained',P,y);y+=56;const mx=te[0][1];
+  for(const[n,v]of te){font(600,32);g.fillStyle='#f2f2f2';g.fillText(fit(n,IW-200),P,y);g.textAlign='right';font(500,30);g.fillStyle='#b4b4b4';g.fillText(`${v} sets`,W-P,y);g.textAlign='left';
    g.fillStyle='#222';rr(P,y+16,IW,10,5);g.fill();g.fillStyle=AC;rr(P,y+16,Math.max(10,IW*v/mx),10,5);g.fill();y+=74}}
- font(500,26);g.fillStyle='#6b6b6b';g.textAlign='center';g.fillText('Logged with Atlas',W/2,H-P);g.textAlign='left';
+ font(500,26);g.fillStyle='#909090';g.textAlign='center';g.fillText('Logged with Atlas',W/2,H-P);g.textAlign='left';
  return c}
 function showShare(c,name,alt){let url='';try{url=c?c.toDataURL('image/png'):''}catch(e){}
  if(!url||url.length<100){toast("This phone can't draw the picture");return}
@@ -1329,20 +1330,20 @@ function cardCanvas(s){
  g.fillStyle=accHex();rr(P,P,56,56,14);g.fill();g.strokeStyle='#fff';g.lineWidth=5;g.lineCap='round';g.beginPath();
  [[P+16,P+18,P+16,P+38],[P+40,P+18,P+40,P+38],[P+9,P+23,P+9,P+33],[P+47,P+23,P+47,P+33],[P+16,P+28,P+40,P+28]].forEach(([a,b,x,y])=>{g.moveTo(a,b);g.lineTo(x,y)});g.stroke();
  font(600,32);g.fillStyle='#f2f2f2';g.textBaseline='middle';g.fillText('Atlas',P+76,P+28);
- const d=pymd(s.date);font(500,30);g.fillStyle='#9b9b9b';g.textAlign='right';g.fillText(`${WD[d.getDay()]} ${d.getDate()} ${MO[d.getMonth()]} ${d.getFullYear()}`,W-P,P+28);g.textAlign='left';
+ const d=pymd(s.date);font(500,30);g.fillStyle='#b4b4b4';g.textAlign='right';g.fillText(`${WD[d.getDay()]} ${d.getDate()} ${MO[d.getMonth()]} ${d.getFullYear()}`,W-P,P+28);g.textAlign='left';
  g.textBaseline='alphabetic';font(700,80);g.fillStyle='#f2f2f2';g.fillText(fit(s.name,IW),P,P+190);
- font(500,32);g.fillStyle='#9b9b9b';g.fillText('Workout complete',P,P+240);
+ font(500,32);g.fillStyle='#b4b4b4';g.fillText('Workout complete',P,P+240);
  const st=[[hm(tr),'training time'],[hm(total),'session duration'],[String(ss.sets),'working sets'],[ton(ss.vol),'volume lifted']];
  const bw=(IW-24)/2,bh=BH;st.forEach(([v,l],i)=>{const x=P+(i%2)*(bw+24),y=P+296+Math.floor(i/2)*(bh+24);g.fillStyle='#191919';rr(x,y,bw,bh,28);g.fill();g.strokeStyle='#2a2a2a';g.lineWidth=2;g.stroke();
-  font(700,60);g.fillStyle='#f2f2f2';g.fillText(fit(v,bw-56),x+28,y+80);font(500,28);g.fillStyle='#9b9b9b';g.fillText(l,x+28,y+124)});
+  font(700,60);g.fillStyle='#f2f2f2';g.fillText(fit(v,bw-56),x+28,y+80);font(500,28);g.fillStyle='#b4b4b4';g.fillText(l,x+28,y+124)});
  let y=yRec;
- if(prs.length){font(600,28);g.fillStyle='#9b9b9b';g.fillText(`New record${prs.length>1?'s':''}`,P,y);y+=52;font(600,34);g.fillStyle='#e0a03a';
+ if(prs.length){font(600,28);g.fillStyle='#b4b4b4';g.fillText(`New record${prs.length>1?'s':''}`,P,y);y+=52;font(600,34);g.fillStyle='#e0a03a';
   for(const p of prs){g.fillText(fit(`${p.name}: ${lc1(p.what)} ${nf(p.v)} kg`,IW),P,y);y+=52}y+=28}
  const foot=H-P;const room=Math.max(0,Math.floor((foot-60-y-54)/52)+1);
- if(es.length&&room>0){font(600,28);g.fillStyle='#9b9b9b';g.fillText('Exercises',P,y);y+=54;const show=es.length>room?es.slice(0,room-1):es;
-  for(const e of show){const b=bestSet(e);font(500,30);const bwid=g.measureText(b).width;g.fillStyle='#9b9b9b';g.textAlign='right';g.fillText(b,W-P,y);g.textAlign='left';font(600,32);g.fillStyle='#f2f2f2';g.fillText(fit(e.name,IW-bwid-32),P,y);y+=52}
-  if(show.length<es.length){font(500,30);g.fillStyle='#6b6b6b';g.fillText(`+ ${es.length-show.length} more`,P,y)}}
- font(500,26);g.fillStyle='#6b6b6b';g.textAlign='center';g.fillText('Logged with Atlas',W/2,foot);g.textAlign='left';
+ if(es.length&&room>0){font(600,28);g.fillStyle='#b4b4b4';g.fillText('Exercises',P,y);y+=54;const show=es.length>room?es.slice(0,room-1):es;
+  for(const e of show){const b=bestSet(e);font(500,30);const bwid=g.measureText(b).width;g.fillStyle='#b4b4b4';g.textAlign='right';g.fillText(b,W-P,y);g.textAlign='left';font(600,32);g.fillStyle='#f2f2f2';g.fillText(fit(e.name,IW-bwid-32),P,y);y+=52}
+  if(show.length<es.length){font(500,30);g.fillStyle='#909090';g.fillText(`+ ${es.length-show.length} more`,P,y)}}
+ font(500,26);g.fillStyle='#909090';g.textAlign='center';g.fillText('Logged with Atlas',W/2,foot);g.textAlign='left';
  return c;
 }
 function shareCard(id){

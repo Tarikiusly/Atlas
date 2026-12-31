@@ -140,6 +140,15 @@ nav.tabs a.on{color:var(--ink)}
 .wkstrip div b{font-size:12px;color:var(--mut);font-weight:600}
 .wkstrip div.on{background:var(--acm,var(--ac));border-color:transparent;color:#fff}.wkstrip div.on b{color:#fff}
 .wkstrip div.td{outline:2px solid var(--ink);outline-offset:-2px}
+.fc{position:fixed;inset:0;z-index:70;background:var(--bg);display:flex;flex-direction:column}
+.fc[hidden]{display:none}
+.fcv{position:relative;margin:12px auto 0;max-width:100%;background:#000;border-radius:12px;overflow:hidden}
+.fcv video,.fcv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fcv canvas{pointer-events:none}
+.fcbar{height:8px;border-radius:4px;background:var(--p2);margin-top:10px;overflow:hidden}.fcbar i{display:block;height:100%;background:var(--ac);transition:width .2s}
+.fcol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
+.warnl{color:var(--warn);font-size:14px;margin-top:10px}.warnt{color:var(--warn)}.okt{color:var(--ok)}
+.fcrep{width:100%;text-align:left;align-items:flex-start}
 /* sheet */
 .sheet{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column}
 .sheet[hidden]{display:none}
@@ -239,6 +248,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:36px;d
 <div id="modal"></div>
 <input type="file" id="impfile" accept=".json,application/json" hidden>
 <input type="file" id="phfile" accept="image/*" hidden>
+<input type="file" id="fcfile" accept="video/*" hidden>
+<input type="file" id="fccam" accept="video/*" capture="environment" hidden>
 <script>
 {
 /* ---------- helpers ---------- */
@@ -741,7 +752,7 @@ function setRow(e,i,label){
  const rk=recKind(e,x,S.cur);
  return `<div class="row set ${x.done?'dn':''} ${x.warm?'wm':''} ${rk?'rec':''}" data-k="${k}" data-i="${i}"><button class="sn" data-a="warm" aria-label="Set ${esc(label)}, tap to mark as warm-up">${x.warm?'W':esc(label)}</button><input data-f="w" inputmode="decimal" value="${esc(nf(x.w))}" aria-label="Weight"><input data-f="r" inputmode="decimal" value="${esc(nf(x.r))}" placeholder="${esc(nf(e.ph&&e.ph[i]))}" aria-label="${e.kind==='time'?'Seconds':'Reps'}"><input data-f="rpe" inputmode="decimal" value="${esc(nf(x.rpe))}" aria-label="RPE"><input data-f="rir" inputmode="decimal" value="${esc(nf(x.rir))}" aria-label="RIR"><button class="ck" data-a="done" aria-label="${rk?'Done, new record':'Done'}">${rk?'★':'✓'}</button></div>`;
 }
-function menuHTML(e){return S.menu===e.key?`<div class="menu"><button class="btn sm" data-a="mup" data-k="${esc(e.key)}">Move up</button><button class="btn sm" data-a="mdown" data-k="${esc(e.key)}">Move down</button><button class="btn sm" data-a="mswap" data-k="${esc(e.key)}">Swap exercise</button>${e.group?`<button class="btn sm" data-a="munlink" data-k="${esc(e.key)}">Take out of superset</button>`:`<button class="btn sm" data-a="mlink" data-k="${esc(e.key)}">Superset with next</button>`}<button class="btn sm bad" data-a="mrm" data-k="${esc(e.key)}">Remove</button></div>`:''}
+function menuHTML(e){return S.menu===e.key?`<div class="menu"><button class="btn sm" data-a="mup" data-k="${esc(e.key)}">Move up</button><button class="btn sm" data-a="mdown" data-k="${esc(e.key)}">Move down</button><button class="btn sm" data-a="mswap" data-k="${esc(e.key)}">Swap exercise</button>${fcKind(ex(e.exId)||e)?`<button class="btn sm" data-a="mform" data-k="${esc(e.key)}">Check form (video)</button>`:''}${e.group?`<button class="btn sm" data-a="munlink" data-k="${esc(e.key)}">Take out of superset</button>`:`<button class="btn sm" data-a="mlink" data-k="${esc(e.key)}">Superset with next</button>`}<button class="btn sm bad" data-a="mrm" data-k="${esc(e.key)}">Remove</button></div>`:''}
 /* rest set on each set: counts toward training time whether or not the timer runs; tap the time to start the timer */
 const restLabel=(sec,edit)=>(edit?'Rest ':'▶ Rest ')+clock(sec*1000);
 function restRow(e,i){
@@ -1327,6 +1338,7 @@ function vMore(){
  return `<div class="toprow"><div><h1>More</h1></div></div>
  <h3>Your data</h3><div class="card gap"><p class="pill ${conn}" id="pill"><i></i><span>${esc(PILL[conn]||conn)}</span></p><p class="mut">${conn==='cloud'||conn==='saving'?'Your workouts, sessions and body weight are saved to your Claude account, so they show up on any device where you open this app. A copy also stays on this device.':'Your workouts, sessions and body weight are saved on this phone only. Export a JSON backup now and then, and keep it in Files or iCloud Drive. Import brings it back on a new phone.'}</p>
  <button class="btn wide" data-a="exjson">Export everything (JSON)</button><button class="btn wide" data-a="excsv">Export sets as a spreadsheet (CSV)</button><button class="btn wide" data-a="imp">Import from a JSON export</button><div id="expout"></div></div>
+ <h3>Form check</h3><div class="card gap"><p class="mut">Film a set and Atlas tracks your body on this phone to count reps and check depth, back angle, lockout and tempo. The video is never uploaded. In a workout, it’s also in each exercise’s ⋯ menu.</p><button class="btn wide" data-a="formcheck">Check a lift’s form</button></div>
  <h3>Settings</h3><div class="card gap">${themeHTML()}<div class="f2"><label class="field">Default rest, seconds<input data-st="rest" inputmode="numeric" value="${esc(nf(s.rest))}"></label><label class="field">Sound when rest ends<select data-st="sound"><option value="1" ${s.sound?'selected':''}>On</option><option value="0" ${s.sound?'':'selected'}>Off</option></select></label></div>
  <div class="restc"><button class="btn sm" data-a="testsnd">Play test sound</button></div><p class="mut">Atlas beeps when a rest timer ends, and keeps the screen on while it counts down. If your iPhone is on silent, the beep is muted. If the phone locks, it can't beep, and you'll see how long ago rest ended when you open Atlas.</p>
  <div class="f2"><label class="field">Time per set, seconds<input data-st="setSec" inputmode="numeric" value="${esc(nf(s.setSec))}"></label><span></span></div><p class="mut">Training time counts this much for each set you tick, plus the rest set on it. Each set's rest starts at its exercise's rest from the workout, or the default above, and you can change it with − and + under the set.</p>
@@ -1630,6 +1642,7 @@ main.addEventListener('click',ev=>{
  case 'draftsave':{const r=S.draft;if(!r)return;addR(r,()=>{S.draft=null;S.editR=null;scTop()});return}
  case 'draftback':{const leave=()=>{S.draft=null;S.editR=null;render();scTop()};if(S.draft&&JSON.stringify(S.draft)!==S.draft0){ask(`Leave without adding ${S.draft.name}?`,'Leave',leave,{sub:'Your changes to this copy are not kept.',cancel:'Keep editing'});return}leave();return}
  case 'free':startSession(null);return;
+ case 'formcheck':fcOpen({});return;
  case 'sharecard':shareCard(id);return;
  case 'closesum':S.summary=null;render();return;
  case 'newroutine':{const r={id:uid(),name:'New workout',days:[],note:'',items:[]};S.prog.routines.push(r);saveProg();S.editR=r.id;go('workouts');setTimeout(()=>{const i=$('[data-rf="name"]');if(i){i.focus();i.select()}},80);return}
@@ -1670,6 +1683,7 @@ main.addEventListener('click',ev=>{
  case 'canceledit':{const sid=s.id;clearTimeout(tCur);S.cur=null;if(S.backup&&S.backup.id===sid){S.sessions[sid]=S.backup;saveSess(S.backup)}S.backup=null;S.hist=sid;go('history');return}
  case 'addex':openPicker('session',ids=>{ids.forEach(x=>s.entries.push(mkEntry(x,newItem(x))));saveCurSoon();render();setTimeout(()=>$('#sc').scrollTop=$('#sc').scrollHeight,50)},{multi:true});return;
  case 'menu':S.menu=S.menu===b.dataset.k?null:b.dataset.k;patchBlock(findE(b.dataset.k));return;
+ case 'mform':{const e=findE(b.dataset.k);if(!e)return;S.menu=null;patchBlock(e);const k=fcKind(ex(e.exId)||e);if(k==='bench')fcOpen({step:'bench',name:e.name});else if(k)fcOpen({kind:k,name:e.name,key:e.key});return}
  case 'mup':case 'mdown':case 'mrm':case 'mlink':case 'munlink':case 'mswap':{const e=findE(b.dataset.k);const E=s.entries;const i=E.indexOf(e);
   if(a==='mswap'){S.menu=null;openPicker('swap',ids=>swapEntry(e,ids[0]),{like:e.exId,title:'Swap '+e.name});return}
   if(a==='mrm'){ask(`Remove ${e.name} from this session?`,'Remove',()=>{E.splice(E.indexOf(e),1);cleanGroups(E);S.menu=null;saveCurSoon();render()},{danger:true});return}
@@ -1745,6 +1759,379 @@ window.addEventListener('resize',fitFrame);window.addEventListener('orientationc
 function scTop(){const e=$('#sc');if(e)e.scrollTop=0}
 function route(){const h=location.hash.slice(1);S.view=h==='routines'?'workouts':['train','workouts','history','progress','more'].includes(h)?h:'train';render();scTop()}
 window.addEventListener('hashchange',route);
+/* ---------- form check: on-phone pose tracking of a filmed set ----------
+   MediaPipe Pose Landmarker (Apache-2.0) runs in this page from the jsDelivr CDN; the model file comes from Google's
+   model bucket and is kept in this phone's cache. The video is read from the file the person picks and never uploaded. */
+const FCVER=['1.5.0','0.10.34'];
+const FCMODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
+const FCMAX=90;/* seconds of video checked */
+/* landmark index per joint, left and right */
+const FJ={sh:[11,12],el:[13,14],wr:[15,16],hip:[23,24],kn:[25,26],an:[27,28],he:[29,30],to:[31,32]};
+const FCBONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]];
+/* each lift: name, the signal that counts reps and which end of it is the rep's peak, phase names, joints it needs */
+const FCK={
+ squat:{n:'Squat',sig:'knee',pk:-1,ph:['down','up'],need:['sh','hip','kn','an'],front:true,ex:'Back, front, goblet, hack or machine squats',
+  film:'Film from the side for depth and back angle. A video from the front checks your knees and balance instead.',
+  cant:'It can’t see your spine curve, where the bar sits on your back, or how your weight sits on your feet.'},
+ lunge:{n:'Lunge or split squat',sig:'hipY',pk:-1,ph:['down','up'],need:['sh','hip','kn','an'],front:true,ex:'Bulgarian split squats, lunges',
+  film:'Film from the side, with the working leg nearer the phone. Walking lunges need the camera far back so you stay in frame.',
+  cant:'It can’t always tell your front leg from your back leg when they cross in the video.'},
+ dead:{n:'Deadlift',sig:'hipA',pk:1,ph:['up','down'],need:['sh','hip','kn','an','wr'],ex:'Conventional deadlifts from the floor',
+  film:'Film from the side at hip height, with the bar and your whole body in frame.',
+  cant:'It sees the line from your hip to your shoulder, not the curve of your spine, so it can’t tell a rounded back from a flat one. Check your back yourself on the video.'},
+ rdl:{n:'Romanian deadlift',sig:'hipA',pk:-1,ph:['down','up'],need:['sh','hip','kn','an','wr'],ex:'Romanian and stiff-leg deadlifts, good mornings',
+  film:'Film from the side at hip height, with the weight and your whole body in frame.',
+  cant:'It sees the line from your hip to your shoulder, not the curve of your spine, so it can’t tell a rounded back from a flat one. Check your back yourself on the video.'},
+ thrust:{n:'Hip thrust',sig:'hipA',pk:1,ph:['up','down'],need:['sh','hip','kn','an'],ex:'Hip thrusts and glute bridges',
+  film:'Film from the side with the phone low, at bench height, so your hips, knees and shoulders all show.',
+  cant:'It can’t see whether your lower back arches at the top, only the line from shoulder to hip to knee.'},
+ ohp:{n:'Overhead press',sig:'wrUp',pk:1,ph:['up','down'],need:['sh','el','wr','hip'],ex:'Standing or seated barbell and dumbbell presses',
+  film:'Film from the side, with the phone far enough back that your hands still show at the top.',
+  cant:'It can’t see the bar itself or your grip, only your wrists, elbows and shoulders.'},
+ row:{n:'Row',sig:'elbow',pk:-1,ph:['pull','return'],need:['sh','el','wr','hip'],ex:'Barbell, dumbbell, T-bar, cable and machine rows',
+  film:'Film from the side, with the arm nearer the phone doing the work for one-arm rows.',
+  cant:'It can’t see your shoulder blades, so “squeeze at the top” is judged from your elbow only.'},
+ pushup:{n:'Push-up',sig:'elbow',pk:-1,ph:['down','up'],need:['sh','el','wr','hip','an'],ex:'Push-ups',
+  film:'Film from the side at floor level, a few metres away, so your head and feet both show.',
+  cant:'It can’t see your hand position or how far your chest is from the floor, only your elbow angle.'}
+};
+const FCNO={bench:'Bench press isn’t covered. Lying on a bench, the bar and your arms hide your shoulders from a phone camera, and the tracker is built for people standing, sitting or on the floor, so its depth and bar path readings would be guesswork. A side video still helps you check depth and bar path yourself.'};
+/* which check fits an exercise; '' = none, 'bench' = explained but not checked */
+function fcKind(x){const n=(x&&x.name)||'';if(!x||x.kind==='cardio'||x.kind==='time')return '';
+ if(/push-up/i.test(n))return 'pushup';
+ if(/bench|chest press|incline (machine|dumbbell) press|decline dumbbell/i.test(n))return 'bench';
+ if(/leg press|step-up|inverted|upright|calf/i.test(n))return '';
+ if(/lunge|split squat/i.test(n))return 'lunge';
+ if(/squat/i.test(n))return 'squat';
+ if(/romanian|stiff|rdl|good morning/i.test(n))return 'rdl';
+ if(/deadlift|rack pull/i.test(n))return 'dead';
+ if(/hip thrust|glute bridge/i.test(n))return 'thrust';
+ if(/shoulder press|overhead press|arnold|military/i.test(n))return 'ohp';
+ if(/\brow\b/i.test(n))return 'row';
+ return ''}
+
+/* ---------- geometry ---------- */
+const fd=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const fang=(a,b,c)=>{const u=Math.atan2(a.y-b.y,a.x-b.x)-Math.atan2(c.y-b.y,c.x-b.x);let d=Math.abs(u*180/Math.PI);return d>180?360-d:d};
+const fmed=a=>{const b=a.filter(v=>isFinite(v)).sort((x,y)=>x-y);return b.length?b[b.length>>1]:NaN};
+const fpct=(a,q)=>{const b=a.filter(v=>isFinite(v)).sort((x,y)=>x-y);return b.length?b[Math.min(b.length-1,Math.max(0,Math.round(q*(b.length-1))))]:NaN};
+const fmid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2,v:Math.min(a.v,b.v)});
+
+/* side nearer the camera, and whether the video is a side or front view */
+function fcView(F){let L=0,R=0,ra=[];
+ for(const f of F){if(!f.p)continue;for(const k of ['sh','hip','kn','an','el','wr']){L+=f.p[FJ[k][0]].v;R+=f.p[FJ[k][1]].v}
+  const p=f.p;if(p[11].v>.5&&p[12].v>.5&&p[23].v>.5&&p[24].v>.5){const tl=fd(fmid(p[11],p[12]),fmid(p[23],p[24]));if(tl>0)ra.push(fd(p[11],p[12])/tl)}}
+ const r=fmed(ra);return{s:L>=R?0:1,view:!isFinite(r)?'side':r>.5?'front':r>.3?'angle':'side',ratio:r}}
+
+/* per-frame measures, from the side nearer the camera */
+function fcMeasure(F,kind,V){const K=FCK[kind];const s=V.s;
+ const facing=fmed(F.map(f=>{if(!f.p)return NaN;const h=f.p[FJ.he[s]],t=f.p[FJ.to[s]];return h.v>.3&&t.v>.3?Math.sign(t.x-h.x):NaN}))||1;
+ const legs=[],torsos=[],thighs=[];
+ const M=F.map(f=>{if(!f.p)return null;const p=f.p;const J=k=>p[FJ[k][s]];
+  if(K.need.some(k=>J(k).v<.5))return null;
+  const sh=J('sh'),hip=J('hip'),kn=J('kn'),an=J('an'),el=J('el'),wr=J('wr'),he=J('he'),to=J('to');
+  const m={};const tl=fd(sh,hip);torsos.push(tl);
+  if(kn.v>.3&&an.v>.3){m.knee=fang(hip,kn,an);legs.push(fd(hip,kn)+fd(kn,an));thighs.push(fd(hip,kn));
+   m.thigh=Math.atan2(hip.y-kn.y,Math.abs(kn.x-hip.x))*180/Math.PI;m.hipYpx=an.y-hip.y;m.hipA=fang(sh,hip,kn)}
+  if(el.v>.3&&wr.v>.3)m.elbow=fang(sh,el,wr);
+  m.torso=Math.atan2(Math.abs(sh.x-hip.x),hip.y-sh.y)*180/Math.PI;/* 0 upright, 90 flat */
+  if(hip.y-sh.y<0)m.torso=180-m.torso;
+  m.lean=(sh.x-hip.x)*facing/tl;/* + forward, - back */
+  m.torsoS=Math.atan2((sh.x-hip.x)*facing,hip.y-sh.y)*180/Math.PI;
+  if(wr.v>.3){m.wrUpPx=sh.y-wr.y;m.wrFwdPx=(wr.x-sh.x)*facing;
+   const mf=to.v>.3?(an.x+to.x)/2:an.x;m.barPx=(wr.x-mf)*facing;
+   if(kn.v>.3&&an.v>.3){const sd=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;const u=l?Math.max(0,Math.min(1,((wr.x-a.x)*dx+(wr.y-a.y)*dy)/l)):0;return Math.hypot(wr.x-a.x-u*dx,wr.y-a.y-u*dy)};m.legPx=Math.min(sd(hip,kn),sd(kn,an))}}
+  if(he.v>.3&&to.v>.3)m.heelPx=to.y-he.y;
+  if(an.v>.3&&Math.abs(an.x-sh.x)>1){m.line=fang(sh,hip,an);m.sagPx=hip.y-(sh.y+(an.y-sh.y)*(hip.x-sh.x)/(an.x-sh.x))}/* + hips below the shoulder-ankle line */
+  /* front view: knee width vs ankle width, hip shift */
+  const P=i=>p[i];
+  if(P(25).v>.4&&P(26).v>.4&&P(27).v>.4&&P(28).v>.4){const aw=Math.abs(P(27).x-P(28).x);if(aw>0)m.kneeIn=Math.abs(P(25).x-P(26).x)/aw;
+   const hw=Math.abs(P(23).x-P(24).x);if(hw>0)m.shift=((P(23).x+P(24).x)/2-(P(27).x+P(28).x)/2)/hw;
+   m.kneeMin=Math.min(fang(P(23),P(25),P(27)),fang(P(24),P(26),P(28)));
+   m.hipYpx2=(P(27).y+P(28).y)/2-(P(23).y+P(24).y)/2}
+  return m});
+ const leg=fpct(legs,.9)||1,torso=fmed(torsos)||1,thighL=fpct(thighs,.9)||1;
+ for(const m of M){if(!m)continue;
+  if(m.hipYpx!=null)m.hipY=m.hipYpx/leg;if(m.hipYpx2!=null)m.hipY2=m.hipYpx2/leg;
+  if(m.wrUpPx!=null)m.wrUp=m.wrUpPx/torso;if(m.wrFwdPx!=null)m.wrFwd=m.wrFwdPx/torso;
+  if(m.barPx!=null)m.bar=m.barPx/thighL;if(m.legPx!=null)m.barLeg=m.legPx/thighL;if(m.heelPx!=null)m.heel=m.heelPx/leg;if(m.sagPx!=null)m.sag=m.sagPx/torso}
+ return M}
+
+/* smooth one measure over time (±0.12 s), filling short gaps */
+function fcSeries(F,M,key){const t=F.map(f=>f.t);const raw=M.map(m=>m&&isFinite(m[key])?m[key]:NaN);const out=new Array(raw.length).fill(NaN);
+ for(let i=0;i<raw.length;i++){let s=0,n=0;for(let j=i;j>=0&&t[i]-t[j]<=.12;j--)if(isFinite(raw[j])){s+=raw[j];n++}
+  for(let j=i+1;j<raw.length&&t[j]-t[i]<=.12;j++)if(isFinite(raw[j])){s+=raw[j];n++}if(n)out[i]=s/n}
+ for(let i=0;i<out.length;i++){if(isFinite(out[i]))continue;let a=i-1;while(a>=0&&!isFinite(out[a]))a--;let b=i+1;while(b<out.length&&!isFinite(out[b]))b++;
+  if(a>=0&&b<out.length&&t[b]-t[a]<=.5)out[i]=out[a]+(out[b]-out[a])*(t[i]-t[a])/(t[b]-t[a])}
+ return out}
+
+/* reps: each visit to the far end of the rep signal, with hysteresis */
+function fcReps(t,x,pk,minAmp){const y=x.map(v=>v*pk);const lo=fpct(y,.08),hi=fpct(y,.97);
+ if(!isFinite(lo)||!isFinite(hi)||hi-lo<minAmp)return{reps:[],amp:hi-lo};
+ const n=y.map(v=>isFinite(v)?(v-lo)/(hi-lo):NaN);const reps=[];let inP=false,cur=null,lastE=0;
+ for(let i=0;i<n.length;i++){const v=n[i];if(!isFinite(v))continue;
+  if(!inP&&v>.65){inP=true;cur={p:i};let s=i;while(s>lastE&&!(n[s]<=.2))s--;cur.s=s}
+  else if(inP){if(v>n[cur.p])cur.p=i;if(v<.35){inP=false;let e=i;while(e<n.length-1&&!(n[e]<=.2)&&!(n[e+1]>n[e]+.02))e++;cur.e=e;lastE=e;reps.push(cur);cur=null}}}
+ if(inP&&cur){cur.e=n.length-1;cur.open=true;reps.push(cur)}
+ const R=reps.filter(r=>t[r.e]-t[r.s]>=.4&&t[r.e]-t[r.s]<=15);
+ /* s0, e1: the rest position just before and just after each rep (the lowest point of the signal between reps) */
+ const amin=(a,b,late)=>{let k=a;for(let i=a;i<=b;i++)if(isFinite(n[i])&&(!isFinite(n[k])||(late?n[i]<=n[k]+.01:n[i]<n[k])))k=i;return k};
+ R.forEach((r,i)=>{r.s0=amin(i?R[i-1].e:0,r.s,true);r.e1=amin(r.e,i<R.length-1?R[i+1].s:n.length-1)});
+ return{reps:R,amp:hi-lo,n}}
+
+const r0=v=>Math.round(v);const s1=v=>(Math.round(v*10)/10).toFixed(1);
+/* fault catalogue: what each finding means and the tip that fixes it */
+const FCTIP={
+ shallow:'Sit a bit deeper: aim for the crease of your hip to reach knee height. Use a lighter weight if that depth is hard to reach.',
+ lean:'Keep your chest up and brace before each rep, so your torso stays more upright on the way down.',
+ nolock:'Stand all the way up between reps.',
+ heel:'Keep your whole foot down and push through mid-foot. If your heels keep lifting, try a slightly wider stance or small plates under your heels.',
+ fast:'Control the way down: take about 1 to 2 seconds.',
+ knees:'Push your knees out over your toes, most of all on the way up.',
+ shift:'Keep your weight even on both feet. A tight hip or ankle on one side often causes a shift.',
+ lshallow:'Go lower: drop your back knee toward the floor until your front thigh is about level.',
+ llean:'Stay tall: keep your shoulders over your hips. A small forward lean is fine if you want more glutes.',
+ hips1st:'Push the floor away and lift your chest and hips together. Brace and pull the slack out of the bar before it leaves the floor.',
+ baraway:'Keep the weight close: let it brush your shins and thighs the whole way.',
+ dlock:'Finish each rep by squeezing your glutes until you stand straight.',
+ leanback:'Stand tall at the top, and don’t lean back.',
+ rrange:'Push your hips further back until you feel a stretch in your hamstrings, keeping the weight close.',
+ rknee:'Keep a soft knee but don’t squat it down: send your hips back instead.',
+ tlock:'Drive up until your shoulders, hips and knees make one straight line, and squeeze your glutes at the top.',
+ tclose:'Move your feet a little further from you, so your shins are upright at the top.',
+ tfar:'Bring your feet a little closer, so your shins are upright at the top.',
+ tpause:'Hold the top for about a second on each rep.',
+ olock:'Press until your arms are straight, with your biceps near your ears.',
+ ofwd:'Finish with the weight over your shoulders: move your head back as it passes, then push your head through.',
+ oarch:'Squeeze your glutes and brace your abs so your lower back doesn’t arch as you press.',
+ orange:'Bring the weight down to about chin or shoulder height each rep.',
+ swing:'Keep your torso still and pull with your back. If you need to swing, the weight is too heavy for now.',
+ short:'Pull until your elbows pass your body, then squeeze your shoulder blades together.',
+ nostretch:'Let your arms straighten and your shoulders reach forward at the start of each rep.',
+ sag:'Squeeze your glutes and brace your abs so your body stays one straight line.',
+ pike:'Lower your hips so your body makes a straight line from head to heels.',
+ pshallow:'Lower until your chest is about a fist from the floor.',
+ plock:'Straighten your arms at the top of each rep.'
+};
+/* per-rep checks: return {v: main reading, f: [[fault, note]], ok: [notes]} */
+function fcCheck(kind,V,ctx,r){const{t,S}=ctx;const s=r.s,p=r.p,e=r.e,s0=r.s0!=null?r.s0:r.s,e1=r.e1!=null?r.e1:r.e;const rng=(k,a,b)=>{const o=[];for(let i=a;i<=b;i++)if(isFinite(S[k][i]))o.push(S[k][i]);return o};
+ const at=(k,i)=>S[k]?S[k][i]:NaN;const mx=(k,a,b)=>Math.max(...rng(k,a,b),-Infinity),mn=(k,a,b)=>Math.min(...rng(k,a,b),Infinity);
+ const f=[],ok=[];let v='';
+ /* best and worst reading at the rest position on either side of the rep */
+ const restMax=k=>Math.max(mx(k,s0,s),mx(k,e,e1)),restMin=k=>Math.min(mn(k,s0,s),mn(k,e,e1));
+ const tA=t[p]-t[s],tB=t[e]-t[p];const nm=ctx.name||'';
+ if(kind==='squat'&&V.view!=='front'){const th=at('thigh',p);const machine=/hack|v squat|pendulum|belt|smith/i.test(nm);
+  if(isFinite(th)){v=th>=-3?(th>3?`${r0(th)}° below parallel`:'about parallel'):`${r0(-th)}° above parallel`;if(th<-10)f.push(['shallow',`Above parallel by about ${r0(-th)}°`]);else ok.push('Depth')}
+  const tq=at('torso',p);const lim=/front|goblet/i.test(nm)?45:55;if(!machine&&isFinite(tq)&&tq>lim)f.push(['lean',`Torso ${r0(tq)}° from upright at the bottom`]);
+  const top=mx('knee',e,e1);if(isFinite(top)&&top<158&&!r.open)f.push(['nolock',`Knee only opened to ${r0(top)}° at the top`]);
+  const hb=at('heel',p),h0=fmed(rng('heel',s0,s));if(!machine&&isFinite(hb)&&isFinite(h0)&&hb-h0>.05)f.push(['heel','Heels seem to lift at the bottom']);
+  if(tA<.5)f.push(['fast',`Fast way down (${s1(tA)} s)`])}
+ if(kind==='squat'&&V.view==='front'){const ki=at('kneeIn',p),k0=fmed(rng('kneeIn',s0,s));
+  if(isFinite(ki)){v=`knees ${r0(ki*100)}% of ankle width at the bottom`;if(ki<.85&&(!isFinite(k0)||k0-ki>.1))f.push(['knees','Knees moving in at the bottom']);else ok.push('Knees')}
+  const sh=mx('shiftAbs',s,e);if(isFinite(sh)&&sh>.18)f.push(['shift','Hips shifting toward one side']);
+  if(tA<.5)f.push(['fast',`Fast way down (${s1(tA)} s)`])}
+ if(kind==='lunge'){const k=V.view==='front'?NaN:mn('kneeMin',Math.max(s,p-2),Math.min(e,p+2));const kk=isFinite(k)?k:at('knee',p);
+  if(V.view!=='front'&&isFinite(kk)){v=`front knee at ${r0(kk)}°`;if(kk>108)f.push(['lshallow',`Front knee only bent to ${r0(kk)}°`]);else ok.push('Depth')}
+  const tq=at('torso',p);if(V.view!=='front'&&isFinite(tq)&&tq>32)f.push(['llean',`Torso ${r0(tq)}° forward at the bottom`]);
+  if(V.view==='front'){const sh=mx('shiftAbs',s,e);v=v||'front view';if(isFinite(sh)&&sh>.25)f.push(['shift','Hips shifting toward one side'])}
+  if(tA<.45)f.push(['fast',`Fast way down (${s1(tA)} s)`])}
+ if(kind==='dead'){const lock=at('hipA',p);if(isFinite(lock)){v=`hips ${r0(lock)}° at lockout`;if(lock<163)f.push(['dlock',`Hips only opened to ${r0(lock)}°`]);else ok.push('Lockout')}
+  const bt=at('torso',s0);if(isFinite(bt))v+=` · back ${r0(Math.abs(90-bt))}° from flat at the start`;
+  /* hips shooting up: the back gets flatter (torso further from upright) early in the pull */
+  const q=s+Math.max(1,Math.round((p-s)*.6));const flat=mx('torso',s0,q)-at('torso',s0);
+  if(isFinite(flat)&&flat>8)f.push(['hips1st',`Back got ${r0(flat)}° flatter as the weight left the floor`]);
+  const bar=mx('barLeg',s0,p);if(isFinite(bar)&&bar>.6)f.push(['baraway','Weight drifted away from your legs']);
+  const lb=at('torsoS',p);if(isFinite(lb)&&lb<-12)f.push(['leanback',`Leaning back ${r0(-lb)}° at the top`])}
+ if(kind==='rdl'){const b=at('hipA',p);const stiff=/stiff/i.test(nm);
+  if(isFinite(b)){v=`hips bent to ${r0(b)}°`;if(b>125)f.push(['rrange',`Hips only bent to ${r0(b)}°`]);else ok.push('Range')}
+  const bt=at('torso',p);if(isFinite(bt))v+=` · back ${r0(Math.abs(90-bt))}° from flat`;
+  const kn=at('knee',p);if(isFinite(kn)&&kn<(stiff?150:135))f.push(['rknee',`Knees bent to ${r0(kn)}° at the bottom`]);
+  const bar=mx('barLeg',s,e);if(isFinite(bar)&&bar>.6)f.push(['baraway','Weight drifted away from your legs']);
+  const lb=restMin('torsoS');if(isFinite(lb)&&lb<-12)f.push(['leanback',`Leaning back ${r0(-lb)}° at the top`]);
+  if(tA<.6)f.push(['fast',`Fast way down (${s1(tA)} s)`])}
+ if(kind==='thrust'){const h=at('hipA',p);if(isFinite(h)){v=`hips ${r0(h)}° at the top`;if(h<163)f.push(['tlock',`Hips only opened to ${r0(h)}°`]);else ok.push('Lockout')}
+  const k=at('knee',p);if(isFinite(k)){if(k<68)f.push(['tclose',`Knees at ${r0(k)}° at the top`]);else if(k>112)f.push(['tfar',`Knees at ${r0(k)}° at the top`])}
+  let hold=0;for(let i=s;i<=e;i++)if(ctx.n[i]>.95&&i>0)hold+=t[i]-t[i-1];if(hold<.35)f.push(['tpause','No pause at the top'])}
+ if(kind==='ohp'){const el=mx('elbow',Math.max(s,p-2),Math.min(e,p+2));if(isFinite(el)){v=`arms ${r0(el)}° at the top`;if(el<158)f.push(['olock',`Arms only straightened to ${r0(el)}°`]);else ok.push('Lockout')}
+  const fw=at('wrFwd',p);if(isFinite(fw)&&fw>.3)f.push(['ofwd','Weight finished in front of your shoulders']);
+  const base=fmed(ctx.S.torsoS.filter((x,i)=>ctx.n[i]<.2));const lb=mn('torsoS',s,e);if(isFinite(base)&&isFinite(lb)&&base-lb>12)f.push(['oarch',`Leaning back ${r0(base-lb)}° while pressing`]);
+  const bot=restMin('wrUp');if(isFinite(bot)&&bot>.4)f.push(['orange','Weight didn’t come down to your shoulders'])}
+ if(kind==='row'){const el=at('elbow',p);if(isFinite(el)){v=`elbows ${r0(el)}° at the top of the pull`;if(el>100)f.push(['short',`Elbow only bent to ${r0(el)}°`]);else ok.push('Range')}
+  const tq=at('torso',p);if(isFinite(tq))v+=` · torso ${r0(tq)}° from upright`;
+  const supp=/chest-supported|machine/i.test(nm);const sw=mx('torso',s0,e)-mn('torso',s0,e);if(!supp&&isFinite(sw)&&sw>14)f.push(['swing',`Torso moved ${r0(sw)}° during the rep`]);
+  const st=restMax('elbow');if(isFinite(st)&&st<145)f.push(['nostretch',`Arms only straightened to ${r0(st)}°`])}
+ if(kind==='pushup'){const el=at('elbow',p);if(isFinite(el)){v=`elbows ${r0(el)}° at the bottom`;if(el>100)f.push(['pshallow',`Elbows only bent to ${r0(el)}°`]);else ok.push('Depth')}
+  const sg=rng('sag',s0,e);const lo=Math.min(...sg),hi=Math.max(...sg);if(sg.length&&hi>.1)f.push(['sag','Hips sagging']);else if(sg.length&&lo<-.14)f.push(['pike','Hips high']);
+  const top=restMax('elbow');if(isFinite(top)&&top<150&&!r.open)f.push(['plock',`Arms only straightened to ${r0(top)}°`]);
+  if(tA<.4)f.push(['fast',`Fast way down (${s1(tA)} s)`])}
+ return{v,f,ok,tA,tB}}
+
+/* the whole analysis, from tracked frames to reps, notes and tips */
+function fcAnalyze(F,kind,name){const K=FCK[kind];const out={kind,name,frames:F.length,reps:[],tips:[],warn:[],view:'side'};
+ const valid=F.filter(f=>f.p).length;out.tracked=F.length?valid/F.length:0;
+ if(F.length<8||out.tracked<.4){out.unclear=true;return out}
+ const V=fcView(F);out.view=V.view;out.side=V.s;
+ if(V.view==='front'&&!K.front)out.warn.push(`This looks like a front view. For a ${K.n.toLowerCase()}, film from the side so Atlas can see the angles it checks.`);
+ if(V.view==='front'&&K.front)out.warn.push('Front view: Atlas checked your knees and balance. Film from the side to check depth and back angle.');
+ if(V.view==='angle')out.warn.push('The camera was at an angle, so the readings are rougher. A straight side view works best.');
+ const M=fcMeasure(F,kind,V);
+ const used=M.filter(Boolean).length;out.clear=F.length?used/F.length:0;
+ if(used<8||out.clear<.4){out.unclear=true;return out}
+ const t=F.map(f=>f.t);const keys=['knee','hipA','elbow','torso','torsoS','thigh','hipY','hipY2','wrUp','wrFwd','bar','barLeg','heel','sag','kneeIn','kneeMin','shift'];
+ const S={};for(const k of keys)S[k]=fcSeries(F,M,k);
+ S.shiftAbs=S.shift.map(Math.abs);
+ let sig=K.sig,pk=K.pk;if(V.view==='front'&&(kind==='squat'||kind==='lunge'))sig='hipY2';
+ const amp={knee:35,hipA:30,elbow:35,hipY:.12,hipY2:.12,wrUp:.45}[sig];
+ const R=fcReps(t,S[sig],pk,amp);
+ const ctx={t,S,n:R.n||[],name};
+ if(!R.reps.length){out.noreps=true;out.amp=R.amp;return out}
+ const ff={};
+ R.reps.forEach((r,i)=>{ctx.nextS=R.reps[i+1]?R.reps[i+1].s:null;
+  let vf=0;for(let j=r.s;j<=r.e;j++)if(M[j])vf++;const cl=vf/(r.e-r.s+1);
+  const c=cl<.65||r.e-r.s<3?{v:'',f:[],ok:[],tA:t[r.p]-t[r.s],tB:t[r.e]-t[r.p],unclear:true}:fcCheck(kind,V,ctx,r);
+  c.s=t[r.s];c.p=t[r.p];c.e=t[r.e];c.open=!!r.open;out.reps.push(c);
+  if(!c.unclear)for(const[k]of c.f)ff[k]=(ff[k]||0)+1});
+ const judged=out.reps.filter(r=>!r.unclear).length;out.judged=judged;
+ out.tips=Object.entries(ff).filter(([k,n])=>n>=Math.max(1,Math.ceil(judged/3))).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,n])=>({k,n,txt:FCTIP[k]}));
+ /* reps slowing down: last lifting phase much longer than the first */
+ const up=out.reps.filter(r=>!r.unclear&&!r.open).map(r=>K.pk===-1?r.tB:r.tA);
+ if(up.length>=4&&up[up.length-1]>1.7*up[0]&&up[up.length-1]>1)out.slow=true;
+ if(out.clear<.75)out.warn.push(`Your body was clear in only ${r0(out.clear*100)}% of the video, so some reps may be missed.`);
+ return out}
+
+/* ---------- loading the tracker ---------- */
+let fcLM=null,fcLoading=null,fcTs=0;
+const fcIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+async function fcModelBytes(){let c=null;try{c=await caches.open('atlas-fc-model')}catch(e){}
+ if(c){const hit=await c.match(FCMODEL);if(hit)return new Uint8Array(await hit.arrayBuffer())}
+ const r=await fetch(FCMODEL);if(!r.ok)throw new Error('model '+r.status);const b=await r.arrayBuffer();
+ if(c)try{await c.put(FCMODEL,new Response(b.slice(0),{headers:{'content-type':'application/octet-stream'}}))}catch(e){}
+ return new Uint8Array(b)}
+function fcModel(){if(fcLM)return Promise.resolve(fcLM);if(fcLoading)return fcLoading;
+ fcLoading=(async()=>{let last=null;const bytes=await fcModelBytes();
+  for(const v of FCVER){try{const base=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${v}`;
+   const mp=await import(base+'/vision_bundle.mjs');const fs=await mp.FilesetResolver.forVisionTasks(base+'/wasm');
+   for(const d of fcIOS()?['CPU','GPU']:['GPU','CPU']){try{
+    const lm=await mp.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetBuffer:bytes,delegate:d},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5});
+    lm.__info=v+' '+d;fcLM=lm;return lm}catch(e){last=e}}}catch(e){last=e}}
+  fcLoading=null;throw last||new Error('tracker failed')})();
+ return fcLoading}
+
+/* ---------- screen ---------- */
+let FC=null;
+function fcOpen(o){if(FC)fcClose();FC=Object.assign({step:o.kind?'film':'pick',kind:'',name:'',key:null},o);
+ let el=$('#fc');if(!el){el=document.createElement('div');el.id='fc';el.className='fc';document.body.appendChild(el);el.addEventListener('click',fcClick);
+  $('#fcfile').addEventListener('change',fcFile);$('#fccam').addEventListener('change',fcFile)}
+ el.hidden=false;fcRender()}
+function fcClose(){if(!FC)return;FC.cancel=true;const v=$('#fcvid');if(v){try{v.pause()}catch(e){}v.removeAttribute('src');try{v.load()}catch(e){}}
+ if(FC.url)URL.revokeObjectURL(FC.url);FC=null;const el=$('#fc');if(el){el.hidden=true;el.innerHTML=''}if(needRender&&$('#sheet').hidden)render()}
+function fcHead(title,back){return `<div class="shh"><div class="hrow"><button class="btn ghost sm" data-fc="${back?'back':'close'}">${back?'‹ Back':'Close'}</button><b>${esc(title)}</b><span style="width:60px"></span></div></div>`}
+function fcRender(){const el=$('#fc');if(!el||!FC)return;const K=FCK[FC.kind];
+ if(FC.step==='pick'){el.innerHTML=fcHead('Form check')+`<div class="shb"><p class="mut" style="margin:14px 0">Film one set, and Atlas tracks your body to count reps and check the angles that matter for the lift. The video stays on this phone. Nothing is uploaded.</p>
+  <h3>Which lift?</h3><div class="list">${Object.entries(FCK).map(([k,x])=>`<button class="exo" data-fc="kind" data-k="${k}"><span class="exi" aria-hidden="true"><svg viewBox="0 0 24 24">${EXI[{squat:'squat',lunge:'lunge',dead:'hinge',rdl:'hinge',thrust:'thrust',ohp:'vpress',row:'row',pushup:'hpress'}[k]]||EXI.gen}</svg></span><span class="exb"><b>${esc(x.n)}</b><br><small>${esc(x.ex)}</small></span></button>`).join('')}</div>
+  <p class="mut" style="margin-top:14px">${esc(FCNO.bench)}</p></div>`;return}
+ if(FC.step==='bench'){el.innerHTML=fcHead('Form check')+`<div class="shb"><h2 style="margin-top:16px">${esc(FC.name||'Bench press')}</h2><p style="margin-top:10px">${esc(FCNO.bench)}</p><div style="margin-top:18px"><button class="btn wide" data-fc="close">Close</button></div></div>`;return}
+ if(FC.step==='film'){el.innerHTML=fcHead('Form check',!FC.name)+`<div class="shb"><h2 style="margin-top:16px">${esc(FC.name||K.n)}</h2>${FC.name&&FC.name!==K.n?`<p class="mut">Checked as a ${esc(K.n.toLowerCase())}</p>`:''}
+  <h3>How to film</h3><div class="card"><ol class="fcol">
+   <li>${esc(K.film)}</li>
+   <li>Put the phone on something steady, about 2 to 4 metres away, at about hip height.</li>
+   <li>Keep your whole body in frame for the whole set, head to feet, with good light.</li>
+   <li>Start recording before your first rep, and film one set (up to ${FCMAX} seconds).</li></ol></div>
+  <div class="gap" style="display:flex;flex-direction:column;gap:8px;margin-top:16px"><button class="btn pri big wide" data-fc="cam">Record a video</button><button class="btn wide" data-fc="lib">Choose a video</button></div>
+  <p class="mut" style="margin-top:12px">The video stays on this phone. Atlas reads it here and keeps only the written result if you add it to your notes. The first check downloads the free body tracker (about 25 MB), so use Wi-Fi if you can.</p>
+  <p class="dim" style="font-size:12px;margin-top:10px">This is an automated estimate from a body-tracking model, not a coach’s eye. Use it as a second look.</p></div>`;return}
+ if(FC.step==='run'||FC.step==='res'){if(!$('#fcvid')){el.innerHTML=fcHead('Form check',false)+`<div class="shb"><div class="fcv" id="fcbox"><video id="fcvid" playsinline muted preload="auto"></video><canvas id="fccv"></canvas></div><div id="fcout"></div></div>`}
+  fcOut();return}}
+function fcOut(){const o=$('#fcout');if(!o||!FC)return;const K=FCK[FC.kind];
+ if(FC.step==='run'){o.innerHTML=`<div class="card" style="margin-top:12px"><p><b>${esc(FC.msg||'Starting…')}</b></p><div class="fcbar"><i style="width:${r0((FC.prog||0)*100)}%"></i></div><p class="mut" style="margin-top:8px">Keep Atlas open while it checks. The video stays on this phone.</p><div style="margin-top:12px"><button class="btn wide" data-fc="stop">Stop</button></div></div>`;return}
+ const R=FC.res;if(FC.err){o.innerHTML=`<div class="card" style="margin-top:12px"><p><b>${esc(FC.err)}</b></p>${FC.errSub?`<p class="mut" style="margin-top:6px">${esc(FC.errSub)}</p>`:''}<div class="gap" style="display:flex;flex-direction:column;gap:8px;margin-top:14px"><button class="btn pri wide" data-fc="again">Try another video</button><button class="btn wide" data-fc="close">Close</button></div></div>`;return}
+ if(!R)return;let h='';
+ const film=`<h3>How to get a clearer result</h3><div class="card"><ol class="fcol"><li>${esc(K.film)}</li><li>Keep your whole body in frame, head to feet, the whole set.</li><li>Put the phone on something steady, with good light behind the camera, not behind you.</li></ol></div>`;
+ if(R.unclear){h+=`<div class="card" style="margin-top:12px"><h2>Too unclear to judge</h2><p style="margin-top:6px">Atlas could see your body clearly in only ${r0((R.clear!=null?R.clear:R.tracked)*100)}% of the video, so it won’t guess.</p>${R.warn.map(w=>`<p class="warnl">${esc(w)}</p>`).join('')}</div>`+film}
+ else if(R.noreps){h+=`<div class="card" style="margin-top:12px"><h2>No clear reps found</h2><p style="margin-top:6px">Atlas tracked you, but didn’t see the up-and-down movement of a ${esc(K.n.toLowerCase())}. Check that the right lift is picked, and that the camera didn’t move during the set.</p>${R.warn.map(w=>`<p class="warnl">${esc(w)}</p>`).join('')}</div>`+film}
+ else{const n=R.reps.length;
+  h+=`<div class="card" style="margin-top:12px"><div class="stats"><div><b>${n}</b><small>rep${n===1?'':'s'} found</small></div><div><b>${R.tips.length?R.tips.length:'✓'}</b><small>${R.tips.length?'thing'+(R.tips.length===1?'':'s')+' to work on':'nothing flagged'}</small></div><div><b>${r0(R.clear*100)}%</b><small>of the video clear</small></div></div>
+   ${R.warn.map(w=>`<p class="warnl">${esc(w)}</p>`).join('')}</div>`;
+  h+=`<h3>${R.tips.length?'Tips':'Result'}</h3><div class="card">${R.tips.length?`<ol class="fcol">${R.tips.map(x=>`<li>${esc(x.txt)} <span class="mut">(${x.n} of ${R.judged} reps)</span></li>`).join('')}</ol>`:`<p>Nothing Atlas checks for came up in ${R.judged===n?'these reps':'the reps it could judge'}. Watch the video with the skeleton to check what it can’t see.</p>`}
+   ${R.slow?`<p class="mut" style="margin-top:8px">Your last rep took much longer to lift than your first, so you were close to your limit.</p>`:''}</div>`;
+  h+=`<h3>Each rep</h3><div class="list fcreps">${R.reps.map((r,i)=>`<button class="lrow fcrep" data-fc="rep" data-i="${i}"><div style="text-align:left"><b>Rep ${i+1}</b> <small>${esc(K.ph[0])} ${s1(r.tA)} s · ${esc(K.ph[1])} ${s1(r.tB)} s${r.open?' (not finished)':''}</small>
+   ${r.unclear?`<br><small class="warnt">Too unclear to judge this rep</small>`:`${r.v?`<br><small>${esc(r.v)}</small>`:''}${r.f.map(x=>`<br><small class="warnt">⚠ ${esc(x[1])}</small>`).join('')}${!r.f.length?`<br><small class="okt">✓ ${esc(r.ok.length?r.ok.join(', ')+' looked fine':'Nothing flagged')}</small>`:''}`}</div><span class="mut">▶</span></button>`).join('')}</div>`;
+  if(FC.key&&S.cur&&findE(FC.key))h+=`<div style="margin-top:14px"><button class="btn wide" data-fc="note">${FC.noted?'Added to the note ✓':'Add the result to this exercise’s note'}</button></div>`}
+ h+=`<h3>What it can’t see</h3><div class="card"><p class="mut">${esc(K.cant)} This is an automated estimate from a body-tracking model, not a coach’s eye.</p></div>
+  <div class="gap" style="display:flex;flex-direction:column;gap:8px;margin-top:16px"><button class="btn wide" data-fc="again">Check another video</button><button class="btn ghost wide" data-fc="close">Close</button></div>`;
+ o.innerHTML=h}
+function fcNoteText(){const R=FC.res;const K=FCK[FC.kind];const d=new Date();const n=R.reps.length;
+ return `Form check ${d.getDate()} ${MO[d.getMonth()]}: ${n} rep${n===1?'':'s'}${R.tips.length?'. '+R.tips.map(x=>x.txt.split('.')[0]).join('. '):', nothing flagged'}.`}
+function fcClick(ev){const b=ev.target.closest('[data-fc]');if(!b||!FC)return;const a=b.dataset.fc;
+ if(a==='close'){fcClose();return}
+ if(a==='back'){FC.step='pick';FC.kind='';fcRender();return}
+ if(a==='kind'){FC.kind=b.dataset.k;FC.step='film';fcRender();return}
+ if(a==='cam'||a==='lib'){const i=$(a==='cam'?'#fccam':'#fcfile');i.value='';i.click();return}
+ if(a==='stop'){FC.cancel=true;return}
+ if(a==='again'){const v=$('#fcvid');if(v){try{v.pause()}catch(e){}v.removeAttribute('src')}if(FC.url)URL.revokeObjectURL(FC.url);Object.assign(FC,{step:'film',url:null,res:null,err:null,F:null,noted:false});$('#fc').innerHTML='';fcRender();return}
+ if(a==='rep'){const r=FC.res&&FC.res.reps[+b.dataset.i];const v=$('#fcvid');if(r&&v){v.pause();v.currentTime=r.p;$('#fcbox').scrollIntoView({block:'start',behavior:'smooth'})}return}
+ if(a==='note'){const e=findE(FC.key);if(!e||FC.noted)return;e.note=(e.note?e.note.trim()+'\n':'')+fcNoteText();FC.noted=true;saveCurSoon();needRender=true;fcOut();toast('Added to the note for '+e.name);return}}
+function fcFile(ev){const f=ev.target.files&&ev.target.files[0];ev.target.value='';if(!f||!FC)return;
+ if(f.type&&!/^video\//.test(f.type)){toast('Pick a video file');return}
+ FC.url=URL.createObjectURL(f);FC.step='run';FC.prog=0;FC.msg='Opening the video…';FC.cancel=false;FC.err=null;FC.res=null;fcRender();fcRun().catch(e=>{if(!FC)return;fcFail(e)})}
+function fcFail(e){if(!FC)return;const v=$('#fcvid');if(v)try{v.pause()}catch(x){}
+ if(FC.cancel&&e==='cancel'){FC.step='res';FC.err='Stopped';FC.errSub='Nothing was saved.';fcOut();return}
+ FC.step='res';const m=String(e&&e.message||e);
+ if(/^video/.test(m)){FC.err='Atlas couldn’t read this video';FC.errSub='Try another video, or record a new one from the camera.'}
+ else if(/short/.test(m)){FC.err='This video is too short';FC.errSub='Film a whole set, from before the first rep to after the last.'}
+ else{FC.err='The body tracker didn’t load';FC.errSub='It needs an internet connection the first time. Check your connection and try again.'}
+ fcOut()}
+const fcOnce=(el,ev,ms)=>new Promise((res,rej)=>{let to=null;const h=()=>{clearTimeout(to);el.removeEventListener(ev,h);res()};el.addEventListener(ev,h);if(ms)to=setTimeout(()=>{el.removeEventListener(ev,h);rej(new Error('video timeout '+ev))},ms)});
+async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInline=true;v.src=FC.url;
+ try{await fcOnce(v,'loadedmetadata',15000)}catch(e){throw new Error('video: no metadata')}
+ const dur=Math.min(v.duration||0,FCMAX);if(!isFinite(dur)||dur<1.5)throw new Error('short');
+ const vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh)throw new Error('video: no size');
+ const sc=Math.min(1,640/Math.max(vw,vh));const w=Math.round(vw*sc),h=Math.round(vh*sc);FC.W=w;FC.H=h;
+ const box=$('#fcbox');box.style.aspectRatio=`${w} / ${h}`;box.style.width=`min(100%, ${(56*w/h).toFixed(2)}vh)`;
+ const cv=$('#fccv');cv.width=w;cv.height=h;
+ FC.msg=fcLM?'Getting ready…':'Downloading the body tracker (first time only)…';fcOut();
+ const lm=await fcModel();if(FC!==myFC||FC.cancel)throw 'cancel';
+ const off=document.createElement('canvas');off.width=w;off.height=h;const ox=off.getContext('2d',{willReadFrequently:false});
+ const F=[];FC.F=F;let base=fcTs+1000;
+ const detect=t=>{ox.drawImage(v,0,0,w,h);let ts=Math.max(fcTs+1,Math.round(base+t*1000));fcTs=ts;const t0=performance.now();
+  const r=lm.detectForVideo(off,ts);const L=r&&r.landmarks&&r.landmarks[0];
+  F.push({t,p:L?L.map(q=>({x:q.x*w,y:q.y*h,v:q.visibility==null?1:q.visibility})):null});fcDraw(F.length-1);return performance.now()-t0};
+ FC.msg='Tracking your body…';fcOut();
+ let played=false;
+ if('requestVideoFrameCallback' in HTMLVideoElement.prototype){
+  try{v.currentTime=0;v.playbackRate=1;await v.play();played=true}catch(e){played=false}
+  if(played)await new Promise((res,rej)=>{let n=0,tsum=0,done=false;const fin=()=>{if(done)return;done=true;v.pause();res()};
+   const step=(now,meta)=>{if(done)return;if(FC!==myFC||FC.cancel){done=true;v.pause();return rej('cancel')}
+    const t=meta&&meta.mediaTime!=null?meta.mediaTime:v.currentTime;
+    if(!F.length||t>F[F.length-1].t+.001){tsum+=detect(t);n++;
+     if(n===6||n%30===0){const ms=tsum/n;const rate=Math.max(.25,Math.min(1,1000/(14*ms)));v.playbackRate=Math.round(rate*20)/20}}
+    FC.prog=Math.min(1,t/dur);const pb=$('#fcout .fcbar i');if(pb)pb.style.width=r0(FC.prog*100)+'%';
+    if(t>=dur||v.ended)return fin();v.requestVideoFrameCallback(step)};
+   v.requestVideoFrameCallback(step);v.addEventListener('ended',fin,{once:true});
+   /* a paused video (phone locked, tab hidden) resumes when Atlas is back in front */
+   const wake=()=>{if(!done&&document.visibilityState==='visible'&&v.paused&&!v.ended)v.play().catch(()=>{})};document.addEventListener('visibilitychange',wake);
+   const chk=setInterval(()=>{if(done){clearInterval(chk);document.removeEventListener('visibilitychange',wake);return}if(FC!==myFC||FC.cancel){done=true;clearInterval(chk);v.pause();rej('cancel')}},300)})}
+ if(!played){/* no frame callbacks: step through the video by seeking, 10 frames a second */
+  for(let t=0;t<dur;t+=.1){if(FC!==myFC||FC.cancel)throw 'cancel';v.currentTime=t;try{await fcOnce(v,'seeked',4000)}catch(e){continue}detect(t);FC.prog=t/dur;const pb=$('#fcout .fcbar i');if(pb)pb.style.width=r0(FC.prog*100)+'%'}}
+ if(FC!==myFC)throw 'cancel';
+ FC.res=fcAnalyze(F,FC.kind,FC.name);FC.step='res';
+ v.controls=true;v.playbackRate=1;try{v.currentTime=FC.res.reps.length?Math.max(0,FC.res.reps[0].s-.3):0}catch(e){}
+ const draw=()=>fcDrawAt(v.currentTime);v.addEventListener('seeked',draw);v.addEventListener('timeupdate',draw);
+ if('requestVideoFrameCallback' in v){const loop=(n,m)=>{if(FC!==myFC)return;fcDrawAt(m&&m.mediaTime!=null?m.mediaTime:v.currentTime);v.requestVideoFrameCallback(loop)};v.requestVideoFrameCallback(loop)}
+ fcOut();setTimeout(draw,200)}
+function fcDrawAt(t){if(!FC||!FC.F||!FC.F.length)return;const F=FC.F;let lo=0,hi=F.length-1;while(lo<hi){const m=(lo+hi)>>1;if(F[m].t<t)lo=m+1;else hi=m}
+ if(lo>0&&Math.abs(F[lo-1].t-t)<Math.abs(F[lo].t-t))lo--;fcDraw(lo,Math.abs(F[lo].t-t)>.3)}
+function fcDraw(i,stale){const cv=$('#fccv');if(!cv||!FC||!FC.F)return;const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);const f=FC.F[i];if(!f||!f.p||stale)return;
+ const p=f.p;const lw=Math.max(2,cv.width/180);const ac=getComputedStyle(document.documentElement).getPropertyValue('--ac').trim()||'#378ADD';
+ const side=FC.res?FC.res.side:null;c.lineCap='round';
+ for(const[a,b]of FCBONES){const A=p[a],B=p[b];if(A.v<.3||B.v<.3)continue;const near=side==null||(a%2===(side===0?1:0)&&b%2===(side===0?1:0));
+  c.strokeStyle=near?ac:'rgba(255,255,255,.55)';c.lineWidth=near?lw*1.4:lw;c.beginPath();c.moveTo(A.x,A.y);c.lineTo(B.x,B.y);c.stroke()}
+ for(let j=11;j<33;j++){const q=p[j];if(q.v<.3)continue;c.fillStyle=q.v<.6?'#e0a03a':'#fff';c.beginPath();c.arc(q.x,q.y,lw*1.3,0,7);c.fill()}
+ /* rep number over the video while a rep plays */
+ if(FC.res&&FC.res.reps){const k=FC.res.reps.findIndex(r=>f.t>=r.s-.05&&f.t<=r.e+.05);if(k>=0){const r=FC.res.reps[k];const bad=!r.unclear&&r.f.length;
+  const fs=Math.round(cv.width/16);c.font=`600 ${fs}px -apple-system,system-ui,sans-serif`;const txt=`Rep ${k+1}${r.unclear?'':bad?' ⚠':' ✓'}`;const tw=c.measureText(txt).width;
+  c.fillStyle='rgba(0,0,0,.55)';c.fillRect(8,8,tw+fs,fs*1.6);c.fillStyle=bad?'#e0a03a':'#fff';c.fillText(txt,8+fs/2,8+fs*1.15)}}}
+
 lsLoad();
 /* one-time load of the Upper/Lower programme (14 Dec 2026) */
 (function(){const K='atlas.prog.ul-2026-12-14';try{if(localStorage.getItem(K))return}catch(e){return}

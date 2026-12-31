@@ -997,7 +997,7 @@ function shareCard(id){
  const s=S.sessions[id];if(!s)return;let url='';try{const c=cardCanvas(s);url=c?c.toDataURL('image/png'):''}catch(e){}
  if(!url||url.length<100){toast("This phone can't draw the picture");return}
  const name=`atlas-${s.date}-${slug(s.name).slice(2)||'workout'}.png`;
- const m=$('#modal');m.innerHTML=`<div class="modal"><div><img src="${url}" alt="Workout summary picture" style="width:100%;display:block;border-radius:12px;border:1px solid var(--ln)"><p class="mut" style="margin-top:10px">Share it, or save it to Photos. You can also press and hold the picture to save it.</p><div class="acts"><button class="btn" data-m="no">Close</button><button class="btn pri" data-m="share">Share or save</button></div></div></div>`;
+ const m=$('#modal');m.innerHTML=`<div class="modal"><div><img src="${url}" alt="Workout summary picture" style="max-width:100%;max-height:58vh;display:block;margin:0 auto;border-radius:12px;border:1px solid var(--ln)"><p class="mut" style="margin-top:10px">Share it, or save it to Photos. You can also press and hold the picture to save it.</p><div class="acts"><button class="btn" data-m="no">Close</button><button class="btn pri" data-m="share">Share or save</button></div></div></div>`;
  m.onclick=ev=>{const b=ev.target.closest('[data-m]');if(!b&&ev.target.classList.contains('modal')){m.innerHTML='';return}if(!b)return;
   if(b.dataset.m==='no'){m.innerHTML='';return}
   let f;try{const bin=atob(url.split(',')[1]);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);f=new File([u],name,{type:'image/png'})}catch(e){toast("Couldn't make the file");return}

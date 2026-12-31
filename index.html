@@ -841,6 +841,8 @@ function vProgress(){
  if(!rec.length)h+=`<p class="mut">Records show up when you beat an earlier best.</p>`;
  else h+=`<table>${rec.slice(-8).reverse().map(r=>`<tr><td>${esc(sdate(r.d))}</td><td>${esc(r.name)}</td><td class="n pr">${esc(r.t)}</td></tr>`).join('')}</table>`;
  if(ids.length){h+=`<details style="margin-top:6px"><summary>All-time bests (${ids.length})</summary><table>${ids.map(i=>{const p=ser[i].pts;const b=p.reduce((a,x)=>x.e1>a.e1?x:a,p[0]);const hv=p.reduce((a,x)=>x.tw>a.tw?x:a,p[0]);return `<tr><td>${esc(ser[i].name)}</td><td class="n">${esc(nf(hv.tw))}×${esc(nf(hv.tr))}</td><td class="n">${esc(nf(b.e1))}</td></tr>`}).join('')}</table></details>`}
+ /* sets per week by muscle group */
+ if(all.length)h+=vtHTML();
  /* weekly volume */
  if(all.length){const rows=[];for(let o=-11;o<=0;o++){const d=weekData(o);rows.push(d)}const mx=Math.max(1,...rows.map(r=>r.vol));
   h+=`<h3>Weekly volume, last 12 weeks</h3><div class="bars">${rows.map(r=>`<div><span>${esc(sdate(ymd(r.ws)))}</span><span class="tr"><i style="width:${(r.vol/mx*100).toFixed(1)}%"></i></span><span class="v">${esc(r.vol?ton(r.vol):'–')}</span></div>`).join('')}</div>`}
@@ -855,23 +857,45 @@ function vProgress(){
  }
  return h;
 }
+const MG={Chest:['Chest'],Back:['Lats','Upper back','Traps','Lower back'],Shoulders:['Front delts','Side delts','Rear delts'],Arms:['Biceps','Triceps','Forearms'],Legs:['Quads','Hamstrings','Glutes','Adductors','Calves'],Core:['Abs','Obliques']};
+const MGC=['#378ADD','#3fb27f','#e0a03a','#c678dd','#e5534b','#4fc1c9'];
+function vtData(){
+ const f=done()[0];const first=f?wkStart(pymd(f.date)):new Date();const now=wkStart(new Date());
+ const n=Math.max(1,Math.min(12,Math.round((now-first)/(7*864e5))+1));const rows=[];for(let o=1-n;o<=0;o++)rows.push(weekData(o));
+ const g=S.vtg&&MG[S.vtg]?S.vtg:null;const keys=g?MG[g]:Object.keys(MG);
+ const r2=v=>Math.round(v*2)/2;
+ let series=keys.map((k,i)=>({k,c:MGC[i%MGC.length],v:rows.map(r=>r2((g?[k]:MG[k]).reduce((a,m)=>a+(r.mus[m]||0),0)))}));
+ const none=series.filter(x=>!x.v.some(v=>v>0)).map(x=>x.k);if(g)series=series.filter(x=>x.v.some(v=>v>0));
+ return{ds:rows.map(r=>ymd(r.ws)),series,none,g,n};
+}
+function vtHTML(){
+ const D=vtData();
+ let h=`<h3>Sets per week by muscle group</h3><div class="chips" aria-label="Muscle group"><button class="chip ${D.g?'':'on'}" data-a="vtg" data-id="">All groups</button>${Object.keys(MG).map(k=>`<button class="chip ${D.g===k?'on':''}" data-a="vtg" data-id="${esc(k)}">${esc(k)}</button>`).join('')}</div>`;
+ if(D.n<2)return h+`<p class="mut" style="margin-top:8px">This chart fills in once you have trained in two different weeks.</p>`;
+ if(!D.series.length)return h+`<p class="mut" style="margin-top:8px">No sets for ${esc(D.g)} in the last ${D.n} weeks.</p>`;
+ h+=`<svg class="chart" id="vtchart" aria-label="Sets per week trend" style="margin-top:6px"></svg>`;
+ h+=`<div class="leg" style="flex-wrap:wrap;gap:6px 14px">${D.series.map(x=>{const avg=x.v.reduce((a,b)=>a+b,0)/x.v.length;return `<span><i style="background:${x.c}"></i>${esc(x.k)} ${esc(nf(Math.round(avg*2)/2))}</span>`}).join('')}</div>`;
+ h+=`<p class="mut" style="margin-top:8px">Hard sets each week over the last ${D.n} weeks. The number after each name is the weekly average. Secondary muscles count as half a set.${D.g?' Tap All groups to go back.':' Tap a group to see its muscles.'}${D.g&&D.none.length?` No sets for ${esc(D.none.join(', '))}.`:''}</p>`;
+ return h;
+}
 function avg7(be,i){const d=pymd(be[i].d);const xs=be.filter(x=>{const t=pymd(x.d);return t<=d&&t>d-7*864e5});return Math.round(xs.reduce((a,x)=>a+ +x.kg,0)/xs.length*10)/10}
 let charts=[];
 function drawCharts(){
  charts.forEach(c=>c.disconnect());charts=[];
  const ex=$('#exchart');if(ex){const X=exSeries()[S.progEx];if(X)watch(ex,()=>line(ex,X.pts.map(p=>p.d),[{v:X.pts.map(p=>p.e1),c:'var(--ac)'},{v:X.pts.map(p=>p.tw),c:'#8a8a8a'}]))}
+ const vt=$('#vtchart');if(vt){const D=vtData();watch(vt,()=>line(vt,D.ds,D.series,{zero:true}))}
  const bw=$('#bwchart');if(bw){const be=[...S.body.entries].sort((a,b)=>a.d<b.d?-1:1).slice(-90);watch(bw,()=>line(bw,be.map(x=>x.d),[{v:be.map(x=>+x.kg),c:'#8a8a8a',dots:true},{v:be.map((x,i)=>avg7(be,i)),c:'var(--ac)'}]))}
 }
 function watch(el,f){const ro=new ResizeObserver(f);ro.observe(el);charts.push(ro)}
-function line(svg,ds,series){
- const W=svg.clientWidth||320,H=190,l=40,r=10,t=10,b=24;
- const vals=series.flatMap(s=>s.v).filter(v=>v>0);if(!vals.length){svg.innerHTML='';return}
- let lo=Math.min(...vals),hi=Math.max(...vals);const padv=(hi-lo)*.12||Math.max(1,hi*.05);lo-=padv;hi+=padv;
+function line(svg,ds,series,o={}){
+ const W=svg.clientWidth||320,H=190,l=40,r=10,t=10,b=24;const ok=v=>o.zero?v>=0:v>0;
+ const vals=series.flatMap(s=>s.v).filter(ok);if(!vals.length){svg.innerHTML='';return}
+ let lo=Math.min(...vals),hi=Math.max(...vals);const padv=(hi-lo)*.12||Math.max(1,hi*.05);lo-=padv;hi+=padv;if(o.zero)lo=0;
  const t0=pymd(ds[0]).getTime(),t1=pymd(ds[ds.length-1]).getTime()||t0+1;
  const X=d=>l+(t1===t0?.5:(pymd(d).getTime()-t0)/(t1-t0))*(W-l-r),Y=v=>t+(1-(v-lo)/(hi-lo))*(H-t-b);
  let g='';for(let i=0;i<=3;i++){const v=lo+(hi-lo)*i/3;g+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#262626"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${esc(Math.round(v))}</text>`}
  g+=`<text x="${l}" y="${H-6}">${esc(sdate(ds[0]))}</text><text x="${W-r}" y="${H-6}" text-anchor="end">${esc(sdate(ds[ds.length-1]))}</text>`;
- for(const s of series){const pts=s.v.map((v,i)=>v>0?`${X(ds[i]).toFixed(1)},${Y(v).toFixed(1)}`:null).filter(Boolean);
+ for(const s of series){const pts=s.v.map((v,i)=>ok(v)?`${X(ds[i]).toFixed(1)},${Y(v).toFixed(1)}`:null).filter(Boolean);
   g+=`<polyline fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round" points="${pts.join(' ')}"/>`;
   if(s.dots||pts.length<25)g+=pts.map(p=>{const[a,c]=p.split(',');return `<circle cx="${a}" cy="${c}" r="2.5" fill="${s.c}"/>`}).join('')}
  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
@@ -1146,6 +1170,7 @@ main.addEventListener('click',ev=>{
  case 'srest-':case 'srest+':{const e=findE(b.dataset.k);const x=e&&e.sets[+b.dataset.i];if(!x)return;x.rest=Math.max(0,Math.min(900,setRest(e,x)+(a==='srest+'?15:-15)));saveCurSoon();const t=b.parentElement.querySelector('[data-a="srest"]');if(t)t.textContent=restLabel(x.rest,s.edit);return}
  /* history */
  case 'hist':S.hist=S.hist===id?null:id;render();return;
+ case 'vtg':S.vtg=id||null;render();return;
  case 'cal-':S.calM=(S.calM||0)-1;render();return;
  case 'cal+':if((S.calM||0)<0)S.calM++;render();return;
  case 'calday':{const x=done().filter(q=>q.date===id);if(!x.length)return;S.hist=x[x.length-1].id;render();const t=$(`#main [data-a="hist"][data-id="${CSS.escape(S.hist)}"]`);if(t&&t.scrollIntoView)t.scrollIntoView({block:'start',behavior:'smooth'});return}

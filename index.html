@@ -1763,7 +1763,9 @@ window.addEventListener('hashchange',route);
    MediaPipe Pose Landmarker (Apache-2.0) runs in this page from the jsDelivr CDN; the model file comes from Google's
    model bucket and is kept in this phone's cache. The video is read from the file the person picks and never uploaded. */
 const FCVER=['1.5.0','0.10.34'];
-const FCMODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
+const FCMB='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_';
+const FCMODELS={acc:FCMB+'heavy/float16/1/pose_landmarker_heavy.task',fast:FCMB+'full/float16/1/pose_landmarker_full.task'};
+const fcQ=()=>{try{return localStorage.getItem('atlas.fcq')==='fast'?'fast':'acc'}catch(e){return 'acc'}};
 const FCMAX=90;/* seconds of video checked */
 /* landmark index per joint, left and right */
 const FJ={sh:[11,12],el:[13,14],wr:[15,16],hip:[23,24],kn:[25,26],an:[27,28],he:[29,30],to:[31,32]};
@@ -2017,18 +2019,18 @@ function fcAnalyze(F,kind,name){const K=FCK[kind];const out={kind,name,frames:F.
 /* ---------- loading the tracker ---------- */
 let fcLM=null,fcLoading=null,fcTs=0,fcCPU=false,fcVer0=0,fcFake=false;
 const fcIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-async function fcModelBytes(){let c=null;try{c=await caches.open('atlas-fc-model')}catch(e){}
+async function fcModelBytes(FCMODEL){let c=null;try{c=await caches.open('atlas-fc-model')}catch(e){}
  if(c){const hit=await c.match(FCMODEL);if(hit)return new Uint8Array(await hit.arrayBuffer())}
  const r=await fetch(FCMODEL);if(!r.ok)throw new Error('model '+r.status);const b=await r.arrayBuffer();
  if(c)try{await c.put(FCMODEL,new Response(b.slice(0),{headers:{'content-type':'application/octet-stream'}}))}catch(e){}
  return new Uint8Array(b)}
-function fcModel(){if(fcLM)return Promise.resolve(fcLM);if(fcLoading)return fcLoading;
- fcLoading=(async()=>{let last=null;const bytes=await fcModelBytes();
+function fcModel(){const q=fcQ();if(fcLM&&fcLM.__q!==q){try{fcLM.close()}catch(e){}fcLM=null}if(fcLM)return Promise.resolve(fcLM);if(fcLoading)return fcLoading;
+ fcLoading=(async()=>{let last=null;let bytes,mq=q;try{bytes=await fcModelBytes(FCMODELS[q])}catch(e){if(q!=='acc')throw e;mq='fast';bytes=await fcModelBytes(FCMODELS.fast)}
   for(const v of FCVER.slice(fcVer0)){try{const base=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${v}`;
    const mp=await import(base+'/vision_bundle.mjs');const fs=await mp.FilesetResolver.forVisionTasks(base+'/wasm');
-   for(const d of fcCPU?['CPU']:fcIOS()?['CPU','GPU']:['GPU','CPU']){try{
-    const lm=await mp.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetBuffer:bytes,delegate:d},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5});
-    lm.__info=v+' '+d;lm.__d=d;fcLM=lm;return lm}catch(e){last=e}}}catch(e){last=e}}
+   for(const d of fcCPU?['CPU']:['GPU','CPU']){try{
+    const lm=await mp.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetBuffer:bytes,delegate:d},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.6,minTrackingConfidence:.6});
+    lm.__info=(mq==='acc'?'accurate ':'fast ')+v+' '+d;lm.__d=d;lm.__q=q;fcLM=lm;return lm}catch(e){last=e}}}catch(e){last=e}}
   fcLoading=null;throw last||new Error('tracker failed')})();
  return fcLoading}
 
@@ -2057,8 +2059,10 @@ function fcRender(){const el=$('#fc');if(!el||!FC)return;const K=FCK[FC.kind];
    <li>Put the phone on something steady, about 2 to 4 metres away, at about hip height.</li>
    <li>Keep your whole body in frame for the whole set, head to feet, with good light.</li>
    <li>Start recording before your first rep, and film one set (up to ${FCMAX} seconds).</li></ol></div>
+  <h3>Tracking</h3><div class="chips"><button class="chip ${fcQ()==='acc'?'on':''}" data-fc="q" data-q="acc">Most accurate</button><button class="chip ${fcQ()==='fast'?'on':''}" data-fc="q" data-q="fast">Faster</button></div>
+  <p class="mut" style="margin-top:6px">${fcQ()==='acc'?'Uses Google’s largest body model. It takes about 2 to 4 times the length of the video to check.':'Uses a smaller model. Quicker, but the stick figure is less exact.'}</p>
   <div class="gap" style="display:flex;flex-direction:column;gap:8px;margin-top:16px"><button class="btn pri big wide" data-fc="cam">Record a video</button><button class="btn wide" data-fc="lib">Choose a video</button></div>
-  <p class="mut" style="margin-top:12px">The video stays on this phone. Atlas reads it here and keeps only the written result if you add it to your notes. The first check downloads the free body tracker (about 25 MB), so use Wi-Fi if you can.</p>
+  <p class="mut" style="margin-top:12px">The video stays on this phone. Atlas reads it here and keeps only the written result if you add it to your notes. The first check downloads the free body tracker (about 45 MB for Most accurate, 25 MB for Faster), so use Wi-Fi if you can.</p>
   <p class="dim" style="font-size:12px;margin-top:10px">This is an automated estimate from a body-tracking model, not a coach’s eye. Use it as a second look.</p></div>`;return}
  if(FC.step==='run'||FC.step==='res'){if(!$('#fcvid')){el.innerHTML=fcHead('Form check',false)+`<div class="shb"><div class="fcv" id="fcbox"><video id="fcvid" playsinline muted preload="auto"></video><canvas id="fccv"></canvas></div><div id="fcout"></div></div>`}
   fcOut();return}}
@@ -2086,6 +2090,7 @@ function fcClick(ev){const b=ev.target.closest('[data-fc]');if(!b||!FC)return;co
  if(a==='close'){fcClose();return}
  if(a==='back'){FC.step='pick';FC.kind='';fcRender();return}
  if(a==='kind'){FC.kind=b.dataset.k;FC.step='film';fcRender();return}
+ if(a==='q'){try{localStorage.setItem('atlas.fcq',b.dataset.q)}catch(e){}fcRender();return}
  if(a==='cam'||a==='lib'){const i=$(a==='cam'?'#fccam':'#fcfile');i.value='';i.click();return}
  if(a==='stop'){FC.cancel=true;return}
  if(a==='again'){const v=$('#fcvid');if(v){try{v.pause()}catch(e){}v.removeAttribute('src')}if(FC.url)URL.revokeObjectURL(FC.url);Object.assign(FC,{step:'film',url:null,res:null,err:null,F:null,noted:false});$('#fc').innerHTML='';fcRender();return}
@@ -2106,7 +2111,7 @@ async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInl
  try{await fcOnce(v,'loadedmetadata',15000)}catch(e){throw new Error('video: no metadata')}
  const dur=Math.min(v.duration||0,FCMAX);if(!isFinite(dur)||dur<1.5)throw new Error('short');
  const vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh)throw new Error('video: no size');
- const sc=Math.min(1,640/Math.max(vw,vh));const w=Math.round(vw*sc),h=Math.round(vh*sc);FC.W=w;FC.H=h;
+ const sc=Math.min(1,1280/Math.max(vw,vh));const w=Math.round(vw*sc),h=Math.round(vh*sc);FC.W=w;FC.H=h;
  const box=$('#fcbox');box.style.aspectRatio=`${w} / ${h}`;box.style.width=`min(100%, ${(56*w/h).toFixed(2)}vh)`;
  const cv=$('#fccv');cv.width=w;cv.height=h;
  FC.msg=fcLM?'Getting ready…':'Downloading the body tracker (first time only)…';fcOut();
@@ -2139,19 +2144,27 @@ async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInl
  if(FC!==myFC)throw 'cancel';
  const allErr=F.length>=10&&FC.errs>=F.length*.9;
  if(F.length>=10&&!F.some(f=>f.p)&&!fcFake){/* nobody found: some GPUs give empty results, and a tracker version can fail on a browser, so try the CPU, then the older version */
-  FC.tries=(FC.tries||0)+1;const ver=FCVER.indexOf(lm.__info.split(' ')[0]);
+  FC.tries=(FC.tries||0)+1;const ver=FCVER.indexOf(lm.__info.split(' ')[1]);
   if(lm.__d==='GPU'&&FC.tries<3){fcCPU=true;fcLM=null;fcLoading=null;try{lm.close()}catch(e){}v.pause();return fcRun()}
   if(allErr&&ver>=0&&ver<FCVER.length-1&&FC.tries<3){fcVer0=ver+1;fcLM=null;fcLoading=null;try{lm.close()}catch(e){}v.pause();return fcRun()}}
  if(allErr){FC.step='res';FC.err='The body tracker couldn’t run here';FC.errSub=`It needs the phone’s graphics (WebGL) to read the video, and this browser didn’t allow it. Details: ${FC.err1||'unknown'}`;v.controls=true;fcOut();return}
  FC.info=`${lm.__info} · ${F.length} frames, ${F.filter(f=>f.p).length} with a body · ${r0(F.length/Math.max(.1,(F.length?F[F.length-1].t-F[0].t:0)))} a second${FC.errs?` · ${FC.errs} errors: ${FC.err1}`:''}`;
- FC.res=fcAnalyze(F,FC.kind,FC.name);FC.step='res';
+ FC.raw=F;FC.F=fcSmooth(F);FC.res=fcAnalyze(FC.F,FC.kind,FC.name);FC.step='res';
  v.controls=true;v.playbackRate=1;try{v.currentTime=FC.res.reps.length?Math.max(0,FC.res.reps[0].s-.3):0}catch(e){}
  const draw=()=>fcDrawAt(v.currentTime);v.addEventListener('seeked',draw);v.addEventListener('timeupdate',draw);
  if('requestVideoFrameCallback' in v){const loop=(n,m)=>{if(FC!==myFC)return;fcDrawAt(m&&m.mediaTime!=null?m.mediaTime:v.currentTime);v.requestVideoFrameCallback(loop)};v.requestVideoFrameCallback(loop)}
  fcOut();setTimeout(draw,200)}
+/* steadier landmarks: per point, the median position over ±0.1 s, so single-frame jumps and shake drop out */
+function fcSmooth(F,win=.1){const out=F.map(f=>({t:f.t,p:f.p?[]:null}));const med=a=>{a.sort((x,y)=>x-y);const n=a.length;return n%2?a[n>>1]:(a[n/2-1]+a[n/2])/2};
+ for(let i=0;i<F.length;i++){if(!F[i].p)continue;let a=i,b=i;while(a>0&&F[i].t-F[a-1].t<=win)a--;while(b<F.length-1&&F[b+1].t-F[i].t<=win)b++;
+  for(let j=0;j<33;j++){const xs=[],ys=[];let vs=0,n=0;for(let k=a;k<=b;k++){const q=F[k].p&&F[k].p[j];if(!q)continue;n++;vs+=q.v;if(q.v>.3){xs.push(q.x);ys.push(q.y)}}
+   const q=F[i].p[j];out[i].p[j]=xs.length>=2?{x:med(xs),y:med(ys),v:vs/n}:{x:q.x,y:q.y,v:q.v}}}
+ return out}
 function fcDrawAt(t){if(!FC||!FC.F||!FC.F.length)return;const F=FC.F;let lo=0,hi=F.length-1;while(lo<hi){const m=(lo+hi)>>1;if(F[m].t<t)lo=m+1;else hi=m}
+ if(lo>0&&F[lo].t>t&&F[lo-1].p&&F[lo].p&&F[lo].t-F[lo-1].t<.25){const A=F[lo-1],B=F[lo],k=(t-A.t)/(B.t-A.t);
+  fcDraw(-1,false,{t,p:A.p.map((q,j)=>({x:q.x+(B.p[j].x-q.x)*k,y:q.y+(B.p[j].y-q.y)*k,v:Math.min(q.v,B.p[j].v)}))});return}
  if(lo>0&&Math.abs(F[lo-1].t-t)<Math.abs(F[lo].t-t))lo--;fcDraw(lo,Math.abs(F[lo].t-t)>.3)}
-function fcDraw(i,stale){const cv=$('#fccv');if(!cv||!FC||!FC.F)return;const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);const f=FC.F[i];if(!f||!f.p||stale)return;
+function fcDraw(i,stale,ff){const cv=$('#fccv');if(!cv||!FC||!FC.F)return;const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);const f=ff||FC.F[i];if(!f||!f.p||stale)return;
  const p=f.p;const lw=Math.max(2,cv.width/180);const ac=getComputedStyle(document.documentElement).getPropertyValue('--ac').trim()||'#378ADD';
  const side=FC.res?FC.res.side:null;c.lineCap='round';
  for(const[a,b]of FCBONES){const A=p[a],B=p[b];if(A.v<.3||B.v<.3)continue;const near=side==null||(a%2===(side===0?1:0)&&b%2===(side===0?1:0));

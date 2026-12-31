@@ -651,10 +651,10 @@ function rCard(r,big){
 }
 function vSummary(s){
  const m=s.sum||summarize(s);const total=s.end?s.end-s.start:m.total;const T=trainInfo(s);const other=total-T.ms;const prs=m.prs||[];
- return `<div class="card" style="margin-bottom:22px"><div class="hrow"><small>Workout complete · ${esc(s.name)}</small><button class="btn ghost sm" data-a="closesum">Close</button></div>
+ return `<div class="card" style="margin-bottom:22px"><div class="hrow"><small>Workout complete · ${esc(s.name)}</small><div class="restc"><button class="btn sm" data-a="sharecard" data-id="${esc(s.id)}">Share</button><button class="btn ghost sm" data-a="closesum">Close</button></div></div>
  <div class="stats"><div><b>${esc(hm(total))}</b><small>session duration</small></div><div><b>${esc(hm(T.ms))}</b><small>training time</small></div><div><b>${m.sets}</b><small>working sets</small></div><div><b>${esc(ton(m.vol))}</b><small>volume lifted</small></div></div>
  <p class="mut">Training time adds ${esc(nf(st().setSec||40))} s for each set and the rest time set on it.${other>60000?` The other ${esc(hm(other))} of the session went to setting up, moving between exercises and extra rest.`:''}</p>
- ${prs.length?`<h3>New records</h3>${prs.map(p=>`<p class="pr">${esc(p.name)}: ${esc(p.what.toLowerCase())} ${esc(nf(p.v))} kg <span class="mut">(was ${esc(nf(p.prev))})</span></p>`).join('')}`:''}
+ ${prs.length?`<h3>New records</h3>${prs.map(p=>`<p class="pr">${esc(p.name)}: ${esc(lc1(p.what))} ${esc(nf(p.v))} kg <span class="mut">(was ${esc(nf(p.prev))})</span></p>`).join('')}`:''}
  ${T.per.length?`<h3>Training time per exercise</h3><table>${T.per.map(p=>`<tr><td>${esc(p.name)}</td><td class="n">${p.n} set${p.n===1?'':'s'}</td><td class="n">${esc(clock(p.ms))}</td></tr>`).join('')}</table>`:''}</div>`;
 }
 function vLog(){
@@ -756,7 +756,7 @@ function vHistory(){
    for(const e of s.entries){const ds=e.sets.filter(x=>x.done);if(!ds.length)continue;
     h+=`<p style="margin-top:10px"><b>${esc(e.name)}</b></p><p class="mut">${esc(ds.map(x=>e.kind==='cardio'?[x.min&&x.min+' min',x.km&&x.km+' km',x.hr&&x.hr+' bpm'].filter(Boolean).join(', '):(x.warm?'W ':'')+(+x.w?nf(x.w)+'×':'')+nf(x.r)+(e.kind==='time'?'s':'')+(effort(x)!=null?' @'+nf(effort(x)):'')).join(' · '))}</p>${e.note?`<p class="mut" style="font-style:italic">${esc(e.note)}</p>`:''}`}
    if(s.note)h+=`<p class="mut" style="margin-top:10px">${esc(s.note)}</p>`;
-   h+=`<div class="restc" style="margin-top:12px"><button class="btn sm" data-a="edits" data-id="${esc(s.id)}">Edit</button><button class="btn sm" data-a="again" data-id="${esc(s.id)}">Repeat this workout</button><button class="btn sm ghost bad" data-a="dels" data-id="${esc(s.id)}">Delete</button></div></div>`;
+   h+=`<div class="restc" style="margin-top:12px;flex-wrap:wrap"><button class="btn sm" data-a="edits" data-id="${esc(s.id)}">Edit</button><button class="btn sm" data-a="again" data-id="${esc(s.id)}">Repeat this workout</button><button class="btn sm" data-a="sharecard" data-id="${esc(s.id)}">Share picture</button><button class="btn sm ghost bad" data-a="dels" data-id="${esc(s.id)}">Delete</button></div></div>`;
   }
   h+=`</div>`;
  }
@@ -952,6 +952,54 @@ function heatHTML(W){
  return `<h3>Muscle map</h3><div class="hmap"><div class="bmfig">${['Front','Back'].map(s=>`<div>${heatSVG(s,W.mus,S.heatSel)}<small>${s}</small></div>`).join('')}</div>
  <p class="mut" id="hmcap" style="margin-top:6px">${heatCap(W.mus)}</p>
  <div class="hleg">${HB.map((t,i)=>`<span><i class="hm${i}" style="background:${['#2f2f2f','#1d3a57','#2a6199','var(--ac)','var(--warn)'][i]}"></i>${t}</span>`).join('')}</div></div>`}
+/* workout summary picture: drawn on a canvas, shown first, then shared or saved as a PNG */
+function bestSet(e){const ws=e.sets.filter(x=>x.done&&!x.warm);if(!ws.length)return '';
+ if(e.kind==='cardio'){const x=ws[0];return [x.min&&nf(x.min)+' min',x.km&&nf(x.km)+' km'].filter(Boolean).join(', ')}
+ if(e.kind==='time'){const v=Math.max(...ws.map(x=>+x.r||0));return v?nf(v)+' s':''}
+ const top=ws.reduce((a,x)=>(+x.w||0)>(+a.w||0)||((+x.w||0)===(+a.w||0)&&(+x.r||0)>(+a.r||0))?x:a,ws[0]);
+ const n=`${ws.length} set${ws.length===1?"":"s"}`;if(+top.w>0)return `${n} · top ${e.kind==='bw'?'+':''}${nf(top.w)} kg × ${nf(top.r)}`;return `${n} · top ${nf(top.r)} reps`}
+const lc1=t=>String(t||'').charAt(0).toLowerCase()+String(t||'').slice(1);
+function cardCanvas(s){
+ const m=s.sum||{};const ss=sessStats(s);const total=s.end?s.end-s.start:Date.now()-s.start;const tr=trainInfo(s).ms;const prs=(m.prs||prsFor(s)).slice(0,3);const P=72,BH=150;
+ const es=(s.entries||[]).filter(e=>e.sets.some(x=>x.done&&!x.warm));
+ const yRec=P+296+2*BH+24+76;const yEx=yRec+(prs.length?52+52*prs.length+28:0);
+ const W=1080,H=Math.max(1350,Math.min(1920,yEx+54+52*es.length+P+70)),c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext&&c.getContext('2d');if(!g)return null;
+ const F='-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+ const font=(w,px)=>{g.font=`${w} ${px}px ${F}`};
+ const fit=(t,max)=>{t=String(t);if(g.measureText(t).width<=max)return t;while(t.length>1&&g.measureText(t+'…').width>max)t=t.slice(0,-1);return t+'…'};
+ const rr=(x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()};
+ const IW=W-2*P;
+ g.fillStyle='#111';g.fillRect(0,0,W,H);
+ g.fillStyle='#378ADD';rr(P,P,56,56,14);g.fill();g.strokeStyle='#fff';g.lineWidth=5;g.lineCap='round';g.beginPath();
+ [[P+16,P+18,P+16,P+38],[P+40,P+18,P+40,P+38],[P+9,P+23,P+9,P+33],[P+47,P+23,P+47,P+33],[P+16,P+28,P+40,P+28]].forEach(([a,b,x,y])=>{g.moveTo(a,b);g.lineTo(x,y)});g.stroke();
+ font(600,32);g.fillStyle='#f2f2f2';g.textBaseline='middle';g.fillText('Atlas',P+76,P+28);
+ const d=pymd(s.date);font(500,30);g.fillStyle='#9b9b9b';g.textAlign='right';g.fillText(`${WD[d.getDay()]} ${d.getDate()} ${MO[d.getMonth()]} ${d.getFullYear()}`,W-P,P+28);g.textAlign='left';
+ g.textBaseline='alphabetic';font(700,80);g.fillStyle='#f2f2f2';g.fillText(fit(s.name,IW),P,P+190);
+ font(500,32);g.fillStyle='#9b9b9b';g.fillText('Workout complete',P,P+240);
+ const st=[[hm(tr),'training time'],[hm(total),'session duration'],[String(ss.sets),'working sets'],[ton(ss.vol),'volume lifted']];
+ const bw=(IW-24)/2,bh=BH;st.forEach(([v,l],i)=>{const x=P+(i%2)*(bw+24),y=P+296+Math.floor(i/2)*(bh+24);g.fillStyle='#191919';rr(x,y,bw,bh,28);g.fill();g.strokeStyle='#2a2a2a';g.lineWidth=2;g.stroke();
+  font(700,60);g.fillStyle='#f2f2f2';g.fillText(fit(v,bw-56),x+28,y+80);font(500,28);g.fillStyle='#9b9b9b';g.fillText(l,x+28,y+124)});
+ let y=yRec;
+ if(prs.length){font(600,28);g.fillStyle='#9b9b9b';g.fillText(`New record${prs.length>1?'s':''}`,P,y);y+=52;font(600,34);g.fillStyle='#e0a03a';
+  for(const p of prs){g.fillText(fit(`${p.name}: ${lc1(p.what)} ${nf(p.v)} kg`,IW),P,y);y+=52}y+=28}
+ const foot=H-P;const room=Math.max(0,Math.floor((foot-60-y-54)/52)+1);
+ if(es.length&&room>0){font(600,28);g.fillStyle='#9b9b9b';g.fillText('Exercises',P,y);y+=54;const show=es.length>room?es.slice(0,room-1):es;
+  for(const e of show){const b=bestSet(e);font(500,30);const bwid=g.measureText(b).width;g.fillStyle='#9b9b9b';g.textAlign='right';g.fillText(b,W-P,y);g.textAlign='left';font(600,32);g.fillStyle='#f2f2f2';g.fillText(fit(e.name,IW-bwid-32),P,y);y+=52}
+  if(show.length<es.length){font(500,30);g.fillStyle='#6b6b6b';g.fillText(`+ ${es.length-show.length} more`,P,y)}}
+ font(500,26);g.fillStyle='#6b6b6b';g.textAlign='center';g.fillText('Logged with Atlas',W/2,foot);g.textAlign='left';
+ return c;
+}
+function shareCard(id){
+ const s=S.sessions[id];if(!s)return;let url='';try{const c=cardCanvas(s);url=c?c.toDataURL('image/png'):''}catch(e){}
+ if(!url||url.length<100){toast("This phone can't draw the picture");return}
+ const name=`atlas-${s.date}-${slug(s.name).slice(2)||'workout'}.png`;
+ const m=$('#modal');m.innerHTML=`<div class="modal"><div><img src="${url}" alt="Workout summary picture" style="width:100%;display:block;border-radius:12px;border:1px solid var(--ln)"><p class="mut" style="margin-top:10px">Share it, or save it to Photos. You can also press and hold the picture to save it.</p><div class="acts"><button class="btn" data-m="no">Close</button><button class="btn pri" data-m="share">Share or save</button></div></div></div>`;
+ m.onclick=ev=>{const b=ev.target.closest('[data-m]');if(!b&&ev.target.classList.contains('modal')){m.innerHTML='';return}if(!b)return;
+  if(b.dataset.m==='no'){m.innerHTML='';return}
+  let f;try{const bin=atob(url.split(',')[1]);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);f=new File([u],name,{type:'image/png'})}catch(e){toast("Couldn't make the file");return}
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).then(()=>{m.innerHTML=''}).catch(()=>{});return}}catch(e){}
+  try{const o=URL.createObjectURL(f);const a=document.createElement('a');a.href=o;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(o),4000);toast('Picture saved')}catch(e){toast('Press and hold the picture to save it')}};
+}
 /* ---------- exercise picker ---------- */
 let P=null;
 function openPicker(mode,cb,opt={}){P={mode,cb,sel:[],q:'',eq:'All',mu:'All',multi:!!opt.multi,create:null,like:opt.like||null,title:opt.title||''};$('#sheet').hidden=false;renderPicker();setTimeout(()=>{const i=$('#pq');if(i&&!('ontouchstart' in window))i.focus()},50)}
@@ -1112,6 +1160,7 @@ main.addEventListener('click',ev=>{
  switch(a){
  case 'start':case 'startr':if(S.cur){toast('Finish or discard the session in progress first');go('train');return}S.editR=null;startSession(id);scTop();return;
  case 'free':startSession(null);return;
+ case 'sharecard':shareCard(id);return;
  case 'closesum':S.summary=null;render();return;
  case 'newroutine':{const r={id:uid(),name:'New workout',days:[],note:'',items:[]};S.prog.routines.push(r);saveProg();S.editR=r.id;go('workouts');setTimeout(()=>{const i=$('[data-rf="name"]');if(i){i.focus();i.select()}},80);return}
  case 'gotpl':go('workouts');setTimeout(()=>{const t=$('#tpl');t&&t.scrollIntoView()},60);return;

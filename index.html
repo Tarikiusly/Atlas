@@ -146,6 +146,14 @@ nav.tabs a.on{color:var(--ink)}
 .hmm.sel{stroke:var(--ink);stroke-width:1.2}
 .hm0{fill:#2f2f2f}.hm1{fill:#1d3a57}.hm2{fill:#2a6199}.hm3{fill:var(--ac)}.hm4{fill:var(--warn)}
 .hleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mut);margin-top:8px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:10px}
+.cal .wh{font-size:11px;color:var(--dim);text-align:center;padding-bottom:2px}
+.cal button,.cal span.c{height:46px;border-radius:9px;background:var(--p1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;color:var(--mut)}
+.cal .has{color:var(--ink);background:var(--p2)}
+.cal .fu{color:var(--dim);background:none}
+.cal .td{box-shadow:inset 0 0 0 1.5px var(--ac)}
+.cal .dots{display:flex;gap:3px;height:6px}
+.cal .dots i{width:6px;height:6px;border-radius:50%;display:block}
 .hleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .modal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 .modal>div{background:var(--p1);border:1px solid var(--ln);border-radius:16px;padding:18px;max-width:440px;width:100%}
@@ -737,6 +745,7 @@ function vHistory(){
  const ss=done().reverse();
  let h=`<div class="toprow"><div><h1>History</h1><small>${ss.length} session${ss.length===1?'':'s'} logged</small></div></div>`;
  if(!ss.length)return h+`<p class="empty">Finished sessions appear here.</p>`;
+ h+=calHTML();
  let mon='';
  for(const s of ss){
   const d=pymd(s.date);const mk=MO[d.getMonth()]+' '+d.getFullYear();if(mk!==mon){mon=mk;h+=`<h3>${esc(mk)}</h3>`}
@@ -752,6 +761,33 @@ function vHistory(){
   h+=`</div>`;
  }
  return h;
+}
+/* training calendar: a dot per finished workout, and a streak of weeks that hit the plan */
+const calCol=n=>/upper/i.test(n||'')?'var(--ac)':/lower/i.test(n||'')?'var(--ok)':'#8a8a8a';
+const planDays=()=>Math.max(1,new Set(S.prog.routines.flatMap(r=>r.days||[])).size);
+function streakInfo(){
+ const plan=planDays();const cnt={};for(const s of done()){const k=ymd(wkStart(pymd(s.date)));cnt[k]=(cnt[k]||0)+1}
+ const now=wkStart(new Date());const nowK=ymd(now);let cur=0;const w=new Date(now);
+ if((cnt[nowK]||0)>=plan)cur++;
+ for(;;){w.setDate(w.getDate()-7);if((cnt[ymd(w)]||0)>=plan)cur++;else break}
+ const ks=Object.keys(cnt).sort();let best=0,run=0;
+ if(ks.length){const x=pymd(ks[0]);while(x<=now){if((cnt[ymd(x)]||0)>=plan){run++;best=Math.max(best,run)}else if(ymd(x)!==nowK)run=0;x.setDate(x.getDate()+7)}}
+ return{plan,cur,best,week:cnt[nowK]||0};
+}
+function calHTML(){
+ const t=new Date();const m=new Date(t.getFullYear(),t.getMonth()+(S.calM||0),1);const y=m.getFullYear(),mo=m.getMonth();
+ const by={};for(const s of done())(by[s.date]=by[s.date]||[]).push(s);
+ const days=new Date(y,mo+1,0).getDate();const lead=(m.getDay()+6)%7;const td=ymd(t);let n=0,other=false;
+ let g=['M','T','W','T','F','S','S'].map(d=>`<span class="wh">${d}</span>`).join('')+'<span></span>'.repeat(lead);
+ for(let d=1;d<=days;d++){const k=ymd(new Date(y,mo,d));const xs=by[k]||[];n+=xs.length;if(xs.some(s=>calCol(s.name)==='#8a8a8a'))other=true;
+  const cls=(xs.length?'has':k>td?'fu':'')+(k===td?' td':'');const dots=`<span class="dots">${xs.slice(0,3).map(s=>`<i style="background:${calCol(s.name)}"></i>`).join('')}</span>`;
+  g+=xs.length?`<button class="${cls}" data-a="calday" data-id="${esc(k)}" aria-label="${esc(fdate(k))}: ${esc(xs.map(s=>s.name).join(', '))}">${d}${dots}</button>`:`<span class="c ${cls}">${d}${dots}</span>`}
+ const K=streakInfo();
+ return `<div class="card" style="margin-bottom:6px"><div class="hrow"><button class="btn sm ghost" data-a="cal-" aria-label="Previous month">‹</button><b>${esc(['January','February','March','April','May','June','July','August','September','October','November','December'][mo]+' '+y)}</b><button class="btn sm ghost" data-a="cal+" ${(S.calM||0)>=0?'disabled':''} aria-label="Next month">›</button></div>
+ <div class="cal">${g}</div>
+ <div class="leg" style="margin-top:10px"><span><i style="background:var(--ac);width:8px;height:8px;border-radius:50%"></i>Upper</span><span><i style="background:var(--ok);width:8px;height:8px;border-radius:50%"></i>Lower</span>${other?'<span><i style="background:#8a8a8a;width:8px;height:8px;border-radius:50%"></i>Other</span>':''}<span style="margin-left:auto">${n} workout${n===1?'':'s'}</span></div>
+ <div class="kv" style="margin-top:14px"><div><b>${K.cur} wk</b><span>current streak</span></div><div><b>${K.week} of ${K.plan}</b><span>this week</span></div><div><b>${K.best} wk</b><span>best streak</span></div></div>
+ <p class="mut" style="margin-top:8px">The streak counts weeks in a row with at least ${K.plan} finished workout${K.plan===1?'':'s'}, one for each scheduled day. This week joins it once you reach ${K.plan}. Tap a day to open that workout.</p></div>`;
 }
 /* progress */
 function weekData(off){
@@ -1110,6 +1146,9 @@ main.addEventListener('click',ev=>{
  case 'srest-':case 'srest+':{const e=findE(b.dataset.k);const x=e&&e.sets[+b.dataset.i];if(!x)return;x.rest=Math.max(0,Math.min(900,setRest(e,x)+(a==='srest+'?15:-15)));saveCurSoon();const t=b.parentElement.querySelector('[data-a="srest"]');if(t)t.textContent=restLabel(x.rest,s.edit);return}
  /* history */
  case 'hist':S.hist=S.hist===id?null:id;render();return;
+ case 'cal-':S.calM=(S.calM||0)-1;render();return;
+ case 'cal+':if((S.calM||0)<0)S.calM++;render();return;
+ case 'calday':{const x=done().filter(q=>q.date===id);if(!x.length)return;S.hist=x[x.length-1].id;render();const t=$(`#main [data-a="hist"][data-id="${CSS.escape(S.hist)}"]`);if(t&&t.scrollIntoView)t.scrollIntoView({block:'start',behavior:'smooth'});return}
  case 'dels':ask('Delete this session from your history?','Delete',()=>{delSess(id);S.hist=null;render()},{danger:true,sub:'This cannot be undone.'});return;
  case 'edits':if(S.cur){toast('Finish the session in progress first');return}{const x=S.sessions[id];S.backup=clone(x);delete S.backup.edit;x.edit=true;S.cur=x;S.summary=null;go('train');scTop()}return;
  case 'again':{if(S.cur){toast('Finish the session in progress first');return}const o=S.sessions[id];const n=Date.now();const ns={id:uid(),rid:o.rid,name:o.name,date:ymd(new Date()),start:n,mark:n,end:null,status:'active',note:'',rests:[],restRun:null,entries:o.entries.map(e=>mkEntry(e.exId,{sets:e.sets.filter(x=>!x.warm).length||1,repMin:e.target?e.target.repMin:'',repMax:e.target?e.target.repMax:'',rir:e.target?e.target.rir:'',rest:e.rest,group:e.group})),updatedAt:0};S.cur=ns;saveSess(ns);go('train');scTop();return}

@@ -126,7 +126,7 @@ nav.tabs a.on{color:var(--ink)}
 .days button.on{background:var(--ac);border-color:var(--ac);color:#fff}
 /* my week */
 .wkd{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 0;min-height:56px}
-.wkd .wkn{width:92px;flex:none;font-weight:650}.wkd .wkn small{display:block;font-weight:400;color:var(--ac);font-size:12px}
+.wkd .wkn{width:104px;flex:none;font-weight:650}.wkd .wkn small{display:block;font-weight:400;color:var(--ac);font-size:12px}
 .wkd .wkw{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .wkp{display:inline-block;padding:5px 10px;border-radius:14px;background:var(--acm,var(--ac));color:#fff;font-size:14px;font-weight:600}
 .wkr{color:var(--dim);font-size:14px}
@@ -818,14 +818,14 @@ function vWeek(){const R=S.prog.routines;const td=new Date().getDay();const n=WK
   if(open){x+=`<div class="wke">${R.map(r=>{const ds=r.days||[];const on=ds.includes(d);const other=ds.filter(z=>z!==d);
     const where=other.length?'Now on '+WK.filter(z=>other.includes(z)).map(z=>WD[z]).join(', '):on?'Only on '+WD[d]:'No day yet';
     const btns=on?`<button class="btn sm" data-a="wkset" data-m="rm" data-id="${esc(r.id)}" data-d="${d}">Remove</button>`
-     :other.length?`<button class="btn sm pri" data-a="wkset" data-m="move" data-id="${esc(r.id)}" data-d="${d}">Move here</button><button class="btn sm" data-a="wkset" data-m="add" data-id="${esc(r.id)}" data-d="${d}" aria-label="Also train ${esc(r.name)} on ${WDL[d]}">Also</button>`
+     :other.length?`<button class="btn sm pri" data-a="wkset" data-m="move" data-id="${esc(r.id)}" data-d="${d}">Move here</button><button class="btn sm" data-a="wkset" data-m="add" data-id="${esc(r.id)}" data-d="${d}" aria-label="Also train ${esc(r.name)} on ${WDL[d]}">Also here</button>`
      :`<button class="btn sm pri" data-a="wkset" data-m="add" data-id="${esc(r.id)}" data-d="${d}">Add here</button>`;
     return `<div class="wko"><div><b>${esc(r.name)}</b>${on?' <span style="color:var(--ok)">✓</span>':''}<br><small>${esc(where)}</small></div><span class="hrow" style="gap:6px;flex:none">${btns}</span></div>`}).join('')}
    ${w.length?`<button class="btn ghost sm" data-a="wkrest" data-d="${d}">Make ${WDL[d]} a rest day</button>`:''}</div>`}
   return x+'</div>'}).join('')}</div></div>`;
  const none=R.filter(r=>!(r.days||[]).length);
  if(none.length)h+=`<p class="mut" style="margin-top:12px">Not on any day yet: ${esc(none.map(r=>r.name).join(', '))}. You can still start ${none.length===1?'it':'them'} any time from Train.</p>`;
- h+=`<p class="dim" style="margin-top:12px;font-size:13px">Move here takes the workout off its other days. Also keeps them and adds this one. Train shows each day's workout, and your history doesn't change.</p>`;
+ h+=`<p class="dim" style="margin-top:12px;font-size:13px">Move here takes the workout off its other days. Also here keeps them and adds this one. Train shows each day's workout, and your history doesn't change.</p>`;
  return h}
 function vRoutines(){
  if(S.editR==='draft'){if(S.draft)return vEditR(S.draft,true);S.editR=null}

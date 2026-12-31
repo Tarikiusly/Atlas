@@ -2019,6 +2019,7 @@ function fcModel(){if(fcLM)return Promise.resolve(fcLM);if(fcLoading)return fcLo
 
 /* ---------- screen ---------- */
 let FC=null;
+if(/[?&]fcsample=([a-z]+)/.test(location.search))setTimeout(()=>{const k=location.search.match(/fcsample=([a-z]+)/)[1];fetch('test/fc-sample.mp4').then(r=>r.blob()).then(b=>{fcOpen({kind:FCK[k]?k:'lunge'});FC.url=URL.createObjectURL(b);FC.step='run';FC.prog=0;FC.msg='Opening the video…';fcRender();fcRun().catch(fcFail)}).catch(()=>{})},800);
 function fcOpen(o){if(FC)fcClose();FC=Object.assign({step:o.kind?'film':'pick',kind:'',name:'',key:null},o);
  let el=$('#fc');if(!el){el=document.createElement('div');el.id='fc';el.className='fc';document.body.appendChild(el);el.addEventListener('click',fcClick);
   $('#fcfile').addEventListener('change',fcFile);$('#fccam').addEventListener('change',fcFile)}
@@ -2093,15 +2094,18 @@ async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInl
  const lm=await fcModel();if(FC!==myFC||FC.cancel)throw 'cancel';
  const off=document.createElement('canvas');off.width=w;off.height=h;const ox=off.getContext('2d',{willReadFrequently:false});
  const F=[];FC.F=F;let base=fcTs+1000;
- const detect=t=>{ox.drawImage(v,0,0,w,h);let ts=Math.max(fcTs+1,Math.round(base+t*1000));fcTs=ts;const t0=performance.now();
-  const r=lm.detectForVideo(off,ts);const L=r&&r.landmarks&&r.landmarks[0];
+ let src=off;FC.errs=0;
+ const detect=t=>{let ts=Math.max(fcTs+1,Math.round(base+t*1000));fcTs=ts;const t0=performance.now();let r=null;
+  try{if(src===off)ox.drawImage(v,0,0,w,h);r=lm.detectForVideo(src,ts)}catch(e){FC.errs++;FC.err1=FC.err1||String(e&&e.message||e).slice(0,120);if(src===off&&FC.errs>=3)src=v}
+  const L=r&&r.landmarks&&r.landmarks[0];
   F.push({t,p:L?L.map(q=>({x:q.x*w,y:q.y*h,v:q.visibility==null?1:q.visibility})):null});fcDraw(F.length-1);return performance.now()-t0};
  FC.msg='Tracking your body…';fcOut();
  let played=false;
  if('requestVideoFrameCallback' in HTMLVideoElement.prototype){
   try{v.currentTime=0;v.playbackRate=1;await v.play();played=true}catch(e){played=false}
   if(played)await new Promise((res,rej)=>{let n=0,tsum=0,done=false;const fin=()=>{if(done)return;done=true;v.pause();res()};
-   const step=(now,meta)=>{if(done)return;if(FC!==myFC||FC.cancel){done=true;v.pause();return rej('cancel')}
+   const step=(now,meta)=>{try{step1(now,meta)}catch(e){FC.err1=FC.err1||String(e&&e.message||e).slice(0,120);FC.errs=(FC.errs||0)+1;if(!done)v.requestVideoFrameCallback(step)}};
+   const step1=(now,meta)=>{if(done)return;if(FC!==myFC||FC.cancel){done=true;v.pause();return rej('cancel')}
     const t=meta&&meta.mediaTime!=null?meta.mediaTime:v.currentTime;
     if(!F.length||t>F[F.length-1].t+.001){tsum+=detect(t);n++;
      if(n===6||n%30===0){const ms=tsum/n;const rate=Math.max(.25,Math.min(1,1000/(14*ms)));v.playbackRate=Math.round(rate*20)/20}}
@@ -2116,7 +2120,7 @@ async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInl
  if(FC!==myFC)throw 'cancel';
  if(lm.__d==='GPU'&&F.length>=10&&!F.some(f=>f.p)&&!FC.retried){/* some GPUs give empty results: run again on the CPU */
   FC.retried=true;fcCPU=true;fcLM=null;fcLoading=null;try{lm.close()}catch(e){}v.pause();return fcRun()}
- FC.info=`${lm.__info} · ${F.length} frames · ${r0(F.length/Math.max(.1,(F.length?F[F.length-1].t-F[0].t:0)))} a second of video`;
+ FC.info=`${lm.__info} · ${F.length} frames, ${F.filter(f=>f.p).length} with a body · ${r0(F.length/Math.max(.1,(F.length?F[F.length-1].t-F[0].t:0)))} a second${FC.errs?` · ${FC.errs} errors: ${FC.err1}`:''}`;
  FC.res=fcAnalyze(F,FC.kind,FC.name);FC.step='res';
  v.controls=true;v.playbackRate=1;try{v.currentTime=FC.res.reps.length?Math.max(0,FC.res.reps[0].s-.3):0}catch(e){}
  const draw=()=>fcDrawAt(v.currentTime);v.addEventListener('seeked',draw);v.addEventListener('timeupdate',draw);

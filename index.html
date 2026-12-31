@@ -2000,7 +2000,7 @@ function fcAnalyze(F,kind,name){const K=FCK[kind];const out={kind,name,frames:F.
  return out}
 
 /* ---------- loading the tracker ---------- */
-let fcLM=null,fcLoading=null,fcTs=0,fcCPU=false;
+let fcLM=null,fcLoading=null,fcTs=0,fcCPU=false,fcVer0=0,fcFake=false;
 const fcIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 async function fcModelBytes(){let c=null;try{c=await caches.open('atlas-fc-model')}catch(e){}
  if(c){const hit=await c.match(FCMODEL);if(hit)return new Uint8Array(await hit.arrayBuffer())}
@@ -2009,7 +2009,7 @@ async function fcModelBytes(){let c=null;try{c=await caches.open('atlas-fc-model
  return new Uint8Array(b)}
 function fcModel(){if(fcLM)return Promise.resolve(fcLM);if(fcLoading)return fcLoading;
  fcLoading=(async()=>{let last=null;const bytes=await fcModelBytes();
-  for(const v of FCVER){try{const base=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${v}`;
+  for(const v of FCVER.slice(fcVer0)){try{const base=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${v}`;
    const mp=await import(base+'/vision_bundle.mjs');const fs=await mp.FilesetResolver.forVisionTasks(base+'/wasm');
    for(const d of fcCPU?['CPU']:fcIOS()?['CPU','GPU']:['GPU','CPU']){try{
     const lm=await mp.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetBuffer:bytes,delegate:d},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5});
@@ -2019,7 +2019,12 @@ function fcModel(){if(fcLM)return Promise.resolve(fcLM);if(fcLoading)return fcLo
 
 /* ---------- screen ---------- */
 let FC=null;
-if(/[?&]fcsample=([a-z]+)/.test(location.search))setTimeout(()=>{const k=location.search.match(/fcsample=([a-z]+)/)[1];fetch('test/fc-sample.mp4').then(r=>r.blob()).then(b=>{fcOpen({kind:FCK[k]?k:'lunge'});FC.url=URL.createObjectURL(b);FC.step='run';FC.prog=0;FC.msg='Opening the video…';fcRender();fcRun().catch(fcFail)}).catch(()=>{})},800);
+/* test only: a made-up squat, side view, so the result screen can be checked without a camera */
+function fcFakePose(t){const u=t<1.5?0:(1-Math.cos(2*Math.PI*(((t-1.5)%3)/3)))/2;const D=Math.PI/180,a=30*u,b=100*u,c=40*u;
+ const an={x:.5,y:.85},kn={x:an.x+.1*Math.sin(a*D),y:an.y-.17*Math.cos(a*D)},hip={x:kn.x-.1*Math.sin(b*D),y:kn.y-.17*Math.cos(b*D)},sh={x:hip.x+.12*Math.sin(c*D),y:hip.y-.21*Math.cos(c*D)};
+ const P=Array.from({length:33},()=>({x:sh.x+.01,y:sh.y-.06,visibility:.9}));const put=(i,q,dx)=>{P[i]={x:q.x,y:q.y,visibility:.95};P[i+1]={x:q.x+dx,y:q.y,visibility:.7}};
+ put(11,sh,.004);put(13,{x:sh.x-.02,y:sh.y+.04},.004);put(15,{x:sh.x+.01,y:sh.y+.01},.004);put(23,hip,.004);put(25,kn,.004);put(27,an,.004);put(29,{x:an.x-.02,y:an.y+.01},.004);put(31,{x:an.x+.05,y:an.y+.01},.004);return P}
+if(/[?&]fcsample=([a-z]+)/.test(location.search))setTimeout(()=>{fcFake=/fcfake/.test(location.search);const k=location.search.match(/fcsample=([a-z]+)/)[1];fetch('test/fc-sample.mp4').then(r=>r.blob()).then(b=>{fcOpen({kind:FCK[k]?k:'lunge'});FC.url=URL.createObjectURL(b);FC.step='run';FC.prog=0;FC.msg='Opening the video…';fcRender();fcRun().catch(fcFail)}).catch(()=>{})},800);
 function fcOpen(o){if(FC)fcClose();FC=Object.assign({step:o.kind?'film':'pick',kind:'',name:'',key:null},o);
  let el=$('#fc');if(!el){el=document.createElement('div');el.id='fc';el.className='fc';document.body.appendChild(el);el.addEventListener('click',fcClick);
   $('#fcfile').addEventListener('change',fcFile);$('#fccam').addEventListener('change',fcFile)}
@@ -2091,7 +2096,7 @@ async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInl
  const box=$('#fcbox');box.style.aspectRatio=`${w} / ${h}`;box.style.width=`min(100%, ${(56*w/h).toFixed(2)}vh)`;
  const cv=$('#fccv');cv.width=w;cv.height=h;
  FC.msg=fcLM?'Getting ready…':'Downloading the body tracker (first time only)…';fcOut();
- const lm=await fcModel();if(FC!==myFC||FC.cancel)throw 'cancel';
+ const lm=fcFake?{__info:'test only',__d:'CPU',detectForVideo:(s,ts)=>({landmarks:[fcFakePose(v.currentTime)]})}:await fcModel();if(FC!==myFC||FC.cancel)throw 'cancel';
  const off=document.createElement('canvas');off.width=w;off.height=h;const ox=off.getContext('2d',{willReadFrequently:false});
  const F=[];FC.F=F;let base=fcTs+1000;
  let src=off;FC.errs=0;
@@ -2118,8 +2123,12 @@ async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInl
  if(!played){/* no frame callbacks: step through the video by seeking, 10 frames a second */
   for(let t=0;t<dur;t+=.1){if(FC!==myFC||FC.cancel)throw 'cancel';v.currentTime=t;try{await fcOnce(v,'seeked',4000)}catch(e){continue}detect(t);FC.prog=t/dur;const pb=$('#fcout .fcbar i');if(pb)pb.style.width=r0(FC.prog*100)+'%'}}
  if(FC!==myFC)throw 'cancel';
- if(lm.__d==='GPU'&&F.length>=10&&!F.some(f=>f.p)&&!FC.retried){/* some GPUs give empty results: run again on the CPU */
-  FC.retried=true;fcCPU=true;fcLM=null;fcLoading=null;try{lm.close()}catch(e){}v.pause();return fcRun()}
+ const allErr=F.length>=10&&FC.errs>=F.length*.9;
+ if(F.length>=10&&!F.some(f=>f.p)&&!fcFake){/* nobody found: some GPUs give empty results, and a tracker version can fail on a browser, so try the CPU, then the older version */
+  FC.tries=(FC.tries||0)+1;const ver=FCVER.indexOf(lm.__info.split(' ')[0]);
+  if(lm.__d==='GPU'&&FC.tries<3){fcCPU=true;fcLM=null;fcLoading=null;try{lm.close()}catch(e){}v.pause();return fcRun()}
+  if(allErr&&ver>=0&&ver<FCVER.length-1&&FC.tries<3){fcVer0=ver+1;fcLM=null;fcLoading=null;try{lm.close()}catch(e){}v.pause();return fcRun()}}
+ if(allErr){FC.step='res';FC.err='The body tracker couldn’t run here';FC.errSub=`It needs the phone’s graphics (WebGL) to read the video, and this browser didn’t allow it. Details: ${FC.err1||'unknown'}`;v.controls=true;fcOut();return}
  FC.info=`${lm.__info} · ${F.length} frames, ${F.filter(f=>f.p).length} with a body · ${r0(F.length/Math.max(.1,(F.length?F[F.length-1].t-F[0].t:0)))} a second${FC.errs?` · ${FC.errs} errors: ${FC.err1}`:''}`;
  FC.res=fcAnalyze(F,FC.kind,FC.name);FC.step='res';
  v.controls=true;v.playbackRate=1;try{v.currentTime=FC.res.reps.length?Math.max(0,FC.res.reps[0].s-.3):0}catch(e){}

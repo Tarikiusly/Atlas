@@ -1772,10 +1772,10 @@ const FJ={sh:[11,12],el:[13,14],wr:[15,16],hip:[23,24],kn:[25,26],an:[27,28],he:
 const FCBONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]];
 /* each lift: name, the signal that counts reps and which end of it is the rep's peak, phase names, joints it needs */
 const FCK={
- squat:{n:'Squat',sig:'knee',pk:-1,ph:['down','up'],need:['sh','hip','kn','an'],front:true,ex:'Back, front, goblet, hack or machine squats',
+ squat:{n:'Squat',sig:'knee',pk:-1,ph:['down','up'],need:['hip','kn','an'],front:true,ex:'Back, front, goblet, hack or machine squats',
   film:'Film from the side for depth and back angle. A video from the front checks your knees and balance instead.',
   cant:'It can’t see your spine curve, where the bar sits on your back, or how your weight sits on your feet.'},
- lunge:{n:'Lunge or split squat',sig:'hipY',pk:-1,ph:['down','up'],need:['sh','hip','kn','an'],front:true,ex:'Bulgarian split squats, lunges',
+ lunge:{n:'Lunge or split squat',sig:'hipY',pk:-1,ph:['down','up'],need:['hip','kn','an'],front:true,ex:'Bulgarian split squats, lunges',
   film:'Film from the side, with the working leg nearer the phone. Walking lunges need the camera far back so you stay in frame.',
   cant:'It can’t always tell your front leg from your back leg when they cross in the video.'},
  dead:{n:'Deadlift',sig:'hipA',pk:1,ph:['up','down'],need:['sh','hip','kn','an','wr'],ex:'Conventional deadlifts from the floor',
@@ -1822,21 +1822,27 @@ const fpct=(a,q)=>{const b=a.filter(v=>isFinite(v)).sort((x,y)=>x-y);return b.le
 const fmid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2,v:Math.min(a.v,b.v)});
 
 /* side nearer the camera, and whether the video is a side or front view */
-function fcView(F){let L=0,R=0,ra=[];
+/* the view comes from the hips first (hip width against thigh length): a plate or bar often hides the shoulders, and the tracker then guesses the far shoulder badly */
+function fcView(F){let L=0,R=0,ra=[],rh=[];
  for(const f of F){if(!f.p)continue;for(const k of ['sh','hip','kn','an','el','wr']){L+=f.p[FJ[k][0]].v;R+=f.p[FJ[k][1]].v}
-  const p=f.p;if(p[11].v>.5&&p[12].v>.5&&p[23].v>.5&&p[24].v>.5){const tl=fd(fmid(p[11],p[12]),fmid(p[23],p[24]));if(tl>0)ra.push(fd(p[11],p[12])/tl)}}
- const r=fmed(ra);return{s:L>=R?0:1,view:!isFinite(r)?'side':r>.5?'front':r>.3?'angle':'side',ratio:r}}
+  const p=f.p;if(p[23].v>.5&&p[24].v>.5&&p[25].v>.4&&p[26].v>.4){const th=(fd(p[23],p[25])+fd(p[24],p[26]))/2;if(th>0)rh.push(fd(p[23],p[24])/th)}
+  if(p[11].v>.8&&p[12].v>.8&&p[23].v>.5&&p[24].v>.5){const tl=fd(fmid(p[11],p[12]),fmid(p[23],p[24]));if(tl>0)ra.push(fd(p[11],p[12])/tl)}}
+ const h=fmed(rh),r=fmed(ra);let view='side';
+ if(rh.length>=5&&isFinite(h))view=h>.5?'front':h>.33?'angle':'side';else if(isFinite(r))view=r>.55?'front':r>.35?'angle':'side';
+ return{s:L>=R?0:1,view,ratio:isFinite(h)?h:r}}
 
 /* per-frame measures, from the side nearer the camera */
 function fcMeasure(F,kind,V){const K=FCK[kind];const s=V.s;
  const facing=fmed(F.map(f=>{if(!f.p)return NaN;const h=f.p[FJ.he[s]],t=f.p[FJ.to[s]];return h.v>.3&&t.v>.3?Math.sign(t.x-h.x):NaN}))||1;
  const legs=[],torsos=[],thighs=[];
  const M=F.map(f=>{if(!f.p)return null;const p=f.p;const J=k=>p[FJ[k][s]];
-  if(K.need.some(k=>J(k).v<.5))return null;
+  if(K.need.some(k=>J(k).v<.45))return null;
   const sh=J('sh'),hip=J('hip'),kn=J('kn'),an=J('an'),el=J('el'),wr=J('wr'),he=J('he'),to=J('to');
-  const m={};const tl=fd(sh,hip);torsos.push(tl);
+  const m={};const shOK=sh.v>=.45;const tl=shOK?fd(sh,hip):NaN;if(shOK)torsos.push(tl);
   if(kn.v>.3&&an.v>.3){m.knee=fang(hip,kn,an);legs.push(fd(hip,kn)+fd(kn,an));thighs.push(fd(hip,kn));
-   m.thigh=Math.atan2(hip.y-kn.y,Math.abs(kn.x-hip.x))*180/Math.PI;m.hipYpx=an.y-hip.y;m.hipA=fang(sh,hip,kn)}
+   m.thigh=Math.atan2(hip.y-kn.y,Math.abs(kn.x-hip.x))*180/Math.PI;m.hipYpx=an.y-hip.y;if(shOK)m.hipA=fang(sh,hip,kn)}
+  m.legLen=kn.v>.3&&an.v>.3?fd(hip,kn)+fd(kn,an):NaN;m.footX=an.v>.3?(to.v>.3?(an.x+to.x)/2:an.x):NaN;
+  if(!shOK)return m;/* shoulders hidden: leg measures only */
   if(el.v>.3&&wr.v>.3)m.elbow=fang(sh,el,wr);
   m.torso=Math.atan2(Math.abs(sh.x-hip.x),hip.y-sh.y)*180/Math.PI;/* 0 upright, 90 flat */
   if(hip.y-sh.y<0)m.torso=180-m.torso;
@@ -1855,7 +1861,7 @@ function fcMeasure(F,kind,V){const K=FCK[kind];const s=V.s;
    m.kneeMin=Math.min(fang(P(23),P(25),P(27)),fang(P(24),P(26),P(28)));
    m.hipYpx2=(P(27).y+P(28).y)/2-(P(23).y+P(24).y)/2}
   return m});
- const leg=fpct(legs,.9)||1,torso=fmed(torsos)||1,thighL=fpct(thighs,.9)||1;
+ M.facing=facing;const leg=fpct(legs,.9)||1,torso=fmed(torsos)||1,thighL=fpct(thighs,.9)||1;
  for(const m of M){if(!m)continue;
   if(m.hipYpx!=null)m.hipY=m.hipYpx/leg;if(m.hipYpx2!=null)m.hipY2=m.hipYpx2/leg;
   if(m.wrUpPx!=null)m.wrUp=m.wrUpPx/torso;if(m.wrFwdPx!=null)m.wrFwd=m.wrFwdPx/torso;
@@ -1919,6 +1925,8 @@ const FCTIP={
  bhigh:'Bring the bar down to your lower chest, around nipple height, not toward your neck.',
  blow:'Bring the bar down a little higher, to your lower chest rather than your belly.',
  bfin:'Press the bar up and slightly back, so it finishes over your shoulders.',
+ sqbar:'Keep the bar over the middle of your foot: sit down between your heels with your chest up, instead of leaning forward or sitting back.',
+ drift:'Keep the bar moving in a straight line up and down, over the middle of your foot.',
  sag:'Squeeze your glutes and brace your abs so your body stays one straight line.',
  pike:'Lower your hips so your body makes a straight line from head to heels.',
  pshallow:'Lower until your chest is about a fist from the floor.',
@@ -1981,30 +1989,69 @@ function fcCheck(kind,V,ctx,r){const{t,S}=ctx;const s=r.s,p=r.p,e=r.e,s0=r.s0!=n
   const sg=rng('sag',s0,e);const lo=Math.min(...sg),hi=Math.max(...sg);if(sg.length&&hi>.1)f.push(['sag','Hips sagging']);else if(sg.length&&lo<-.14)f.push(['pike','Hips high']);
   const top=restMax('elbow');if(isFinite(top)&&top<150&&!r.open)f.push(['plock',`Arms only straightened to ${r0(top)}°`]);
   if(tA<.4)f.push(['fast',`Fast way down (${s1(tA)} s)`])}
+ if(ctx.useBar&&isFinite(ctx.cm)){const C=ctx.cm,fc=ctx.facing;const bx=k=>S.barX[k],fx=k=>S.footX[k];const fw=i=>(bx(i)-bx(s0))*fc*C;
+  let mxf=0,mnf=0;for(let i=s0;i<=e1;i++){const d=fw(i);if(isFinite(d)){mxf=Math.max(mxf,d);mnf=Math.min(mnf,d)}}const drift=mxf-mnf;
+  const add=x=>{v=v?v+' · '+x:x};const dt=drift<3?'bar moved straight up and down':`bar moved ${r0(drift)} cm forward and back`;
+  if(kind==='squat'){const off=(bx(p)-fx(p))*fc*C;if(isFinite(off)){add(`bar ${Math.abs(off)<3?'over':r0(Math.abs(off))+' cm '+(off>0?'in front of':'behind')} mid-foot at the bottom`);if(Math.abs(off)>8)f.push(['sqbar',`Bar ${r0(Math.abs(off))} cm ${off>0?'in front of':'behind'} mid-foot at the bottom`])}
+   if(drift>10)f.push(['drift',`Bar moved ${r0(drift)} cm forward and back`])}
+  if(kind==='dead'||kind==='rdl'){let far=0;for(let i=s0;i<=p;i++){const d=fw(i);if(isFinite(d))far=Math.max(far,d)}add(dt);
+   const lim=kind==='dead'?6:8;for(let i=f.length-1;i>=0;i--)if(f[i][0]==='baraway')f.splice(i,1);if(far>lim)f.push(['baraway',`Bar swung ${r0(far)} cm away from you`])}
+  if(kind==='ohp'){const off=(bx(p)-fx(p))*fc*C;add(dt);if(isFinite(off)){for(let i=f.length-1;i>=0;i--)if(f[i][0]==='ofwd')f.splice(i,1);if(off>8)f.push(['ofwd',`Bar finished ${r0(off)} cm in front of mid-foot`])}}
+  if(kind==='bench')add(drift<3?'bar moved straight up and down':`bar moved ${r0(drift)} cm between chest and lockout`);if(kind==='row'||kind==='thrust')add(dt)}
  return{v,f,ok,tA,tB}}
 
+/* ---------- bar tracking: follow the spot the person tapped (the middle of the plate) by matching how it looks, frame to frame ---------- */
+const FCBAR={squat:1,dead:1,rdl:1,thrust:1,ohp:1,row:1,bench:1};
+const FCBARPK={squat:1,rdl:1,bench:1,dead:-1,thrust:-1,ohp:-1,row:-1};/* image y grows downward: 1 = the bar's lowest point is the rep's peak */
+const FCLEG=85;/* cm from hip to ankle for an average adult, to turn pixels into rough centimetres */
+function fcGray(ctx,w,h){const d=ctx.getImageData(0,0,w,h).data;const g=new Float32Array(w*h);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=.299*d[j]+.587*d[j+1]+.114*d[j+2];return g}
+function fcPatch(g,w,h,cx,cy,R){const n=2*R+1,t=new Float32Array(n*n);let k=0,s=0;
+ for(let y=-R;y<=R;y++){const yy=Math.min(h-1,Math.max(0,cy+y));for(let x=-R;x<=R;x++){const xx=Math.min(w-1,Math.max(0,cx+x));const v=g[yy*w+xx];t[k++]=v;s+=v}}
+ const m=s/t.length;let q=0;for(let i=0;i<t.length;i++){t[i]-=m;q+=t[i]*t[i]}const sd=Math.sqrt(q/t.length);t.sd=sd;if(sd>0)for(let i=0;i<t.length;i++)t[i]/=sd;return t}
+function fcNCC(g,w,h,T,R,cx,cy){if(cy-R<0||cy+R>=h||cx-R<0||cx+R>=w)return -1;let s=0,s2=0,st=0,k=0;const N=T.length;
+ for(let y=-R;y<=R;y++){const row=(cy+y)*w+cx;for(let x=-R;x<=R;x++){const v=g[row+x];s+=v;s2+=v*v;st+=T[k++]*v}}
+ const m=s/N,vr=s2/N-m*m;return vr<1?-1:st/(N*Math.sqrt(vr))}
+function fcFind(g,w,h,T,R,px,py,S){let best=-2,bx=px,by=py;
+ for(let y=py-S;y<=py+S;y+=2)for(let x=px-S;x<=px+S;x+=2){const c=fcNCC(g,w,h,T,R,x,y);if(c>best){best=c;bx=x;by=y}}
+ const cx=bx,cy=by;for(let y=cy-1;y<=cy+1;y++)for(let x=cx-1;x<=cx+1;x++){const c=fcNCC(g,w,h,T,R,x,y);if(c>best){best=c;bx=x;by=y}}
+ return{x:bx,y:by,s:best}}
+function fcBarTracker(w,h){const mn=Math.min(w,h);return{w,h,R:Math.max(5,Math.round(mn*.045)),S0:Math.max(6,Math.round(mn*.09)),T:null,x:0,y:0,lost:0,
+ init(g,x,y){this.x=Math.round(x);this.y=Math.round(y);/* a flat patch can't be followed, so grow it until it has some detail */
+  for(let i=0;i<4;i++){this.T=fcPatch(g,w,h,this.x,this.y,this.R);if(this.T.sd>=6)break;this.R=Math.round(this.R*1.4)}},
+ step(g){const S=Math.min(Math.round(mn*.35),this.S0*(1+this.lost));const r=fcFind(g,w,h,this.T,this.R,this.x,this.y,S);
+  if(r.s>=.5){this.x=r.x;this.y=r.y;this.lost=0;if(r.s>.75){const P=fcPatch(g,w,h,r.x,r.y,this.R);if(P.sd>0)for(let i=0;i<P.length;i++)this.T[i]=.9*this.T[i]+.1*P[i]}return r}
+  this.lost++;return null}}}
+
 /* the whole analysis, from tracked frames to reps, notes and tips */
-function fcAnalyze(F,kind,name){const K=FCK[kind];const out={kind,name,frames:F.length,reps:[],tips:[],warn:[],view:'side'};
+function fcAnalyze(F,kind,name,o={}){const K=FCK[kind];const out={kind,name,frames:F.length,reps:[],tips:[],warn:[],view:'side'};
  const valid=F.filter(f=>f.p).length;out.tracked=F.length?valid/F.length:0;
- if(F.length<8||out.tracked<.4){out.unclear=true;return out}
+ const nb=F.filter(f=>f.b).length;out.barCov=F.length?nb/F.length:0;const useBar=!!FCBAR[kind]&&out.barCov>=.6;out.bar=useBar;
+ if(nb&&!useBar)out.warn.push('Atlas lost the bar for much of the video, so the bar path isn’t judged. Tap the centre of the plate, where the sleeve sticks out, and keep the plate in frame.');
+ if(F.length<8||(out.tracked<.4&&!useBar)){out.unclear=true;return out}
  const V=fcView(F);out.view=V.view;out.side=V.s;
  if(V.view==='front'&&!K.front)out.warn.push(`This looks like a front view. For a ${K.n.toLowerCase()}, film from the side so Atlas can see the angles it checks.`);
  if(V.view==='front'&&K.front)out.warn.push('Front view: Atlas checked your knees and balance. Film from the side to check depth and back angle.');
  if(V.view==='angle')out.warn.push('The camera was at an angle, so the readings are rougher. A straight side view works best.');
  const M=fcMeasure(F,kind,V);
  const used=M.filter(Boolean).length;out.clear=F.length?used/F.length:0;
- if(used<8||out.clear<.4){out.unclear=true;return out}
+ if((used<8||out.clear<.4)&&!useBar){out.unclear=true;return out}
  const t=F.map(f=>f.t);const keys=['along','knee','hipA','elbow','torso','torsoS','thigh','hipY','hipY2','wrUp','wrFwd','bar','barLeg','heel','sag','kneeIn','kneeMin','shift'];
  const S={};for(const k of keys)S[k]=fcSeries(F,M,k);
  S.shiftAbs=S.shift.map(Math.abs);
+ const legPx=fpct(M.filter(Boolean).map(m=>m.legLen),.9);const cm=isFinite(legPx)&&legPx>0?FCLEG/legPx:NaN;
+ S.footX=fcSeries(F,M,'footX');const BM=F.map(f=>f.b?{x:f.b.x,y:f.b.y}:null);S.barX=fcSeries(F,BM,'x');S.barY=fcSeries(F,BM,'y');
+ const scl=isFinite(legPx)&&legPx>0?legPx:(o.H||1000)*.45;S.barYn=S.barY.map(v=>v/scl);
  let sig=K.sig,pk=K.pk;if(V.view==='front'&&(kind==='squat'||kind==='lunge'))sig='hipY2';
- const amp={knee:35,hipA:30,elbow:35,hipY:.12,hipY2:.12,wrUp:.45}[sig];
- const R=fcReps(t,S[sig],pk,amp);
- const ctx={t,S,n:R.n||[],name};
+ /* the bar's height counts reps best when the bar was tracked: it stays visible when the body is hidden */
+ if(useBar){sig='barYn';pk=FCBARPK[kind]}
+ const amp={knee:35,hipA:30,elbow:35,hipY:.12,hipY2:.12,wrUp:.45,barYn:.1}[sig];
+ let R=fcReps(t,S[sig],pk,amp);
+ if(useBar&&!R.reps.length&&used>=8){R=fcReps(t,S[K.sig],K.pk,{knee:35,hipA:30,elbow:35,hipY:.12,wrUp:.45}[K.sig])}
+ const ctx={t,S,n:R.n||[],name,cm,facing:M.facing||1,useBar};
  if(!R.reps.length){out.noreps=true;out.amp=R.amp;return out}
  const ff={};
  R.reps.forEach((r,i)=>{ctx.nextS=R.reps[i+1]?R.reps[i+1].s:null;
-  let vf=0;for(let j=r.s;j<=r.e;j++)if(M[j])vf++;const cl=vf/(r.e-r.s+1);
+  let vf=0;for(let j=r.s;j<=r.e;j++)if(M[j]||(useBar&&F[j].b))vf++;const cl=vf/(r.e-r.s+1);
   const c=cl<.65||r.e-r.s<3?{v:'',f:[],ok:[],tA:t[r.p]-t[r.s],tB:t[r.e]-t[r.p],unclear:true}:fcCheck(kind,V,ctx,r);
   c.s=t[r.s];c.p=t[r.p];c.e=t[r.e];c.open=!!r.open;out.reps.push(c);
   if(!c.unclear)for(const[k]of c.f)ff[k]=(ff[k]||0)+1});
@@ -2046,7 +2093,7 @@ function fcOpen(o){if(FC)fcClose();FC=Object.assign({step:o.kind?'film':'pick',k
  let el=$('#fc');if(!el){el=document.createElement('div');el.id='fc';el.className='fc';document.body.appendChild(el);el.addEventListener('click',fcClick);
   $('#fcfile').addEventListener('change',fcFile);$('#fccam').addEventListener('change',fcFile)}
  el.hidden=false;fcRender()}
-function fcClose(){if(!FC)return;FC.cancel=true;const v=$('#fcvid');if(v){try{v.pause()}catch(e){}v.removeAttribute('src');try{v.load()}catch(e){}}
+function fcClose(){if(!FC)return;FC.cancel=true;if(FC.tapDone)FC.tapDone(null);const v=$('#fcvid');if(v){try{v.pause()}catch(e){}v.removeAttribute('src');try{v.load()}catch(e){}}
  if(FC.url)URL.revokeObjectURL(FC.url);FC=null;const el=$('#fc');if(el){el.hidden=true;el.innerHTML=''}if(needRender&&$('#sheet').hidden)render()}
 function fcHead(title,back){return `<div class="shh"><div class="hrow"><button class="btn ghost sm" data-fc="${back?'back':'close'}">${back?'‹ Back':'Close'}</button><b>${esc(title)}</b><span style="width:60px"></span></div></div>`}
 function fcRender(){const el=$('#fc');if(!el||!FC)return;const K=FCK[FC.kind];
@@ -2067,6 +2114,8 @@ function fcRender(){const el=$('#fc');if(!el||!FC)return;const K=FCK[FC.kind];
  if(FC.step==='run'||FC.step==='res'){if(!$('#fcvid')){el.innerHTML=fcHead('Form check',false)+`<div class="shb"><div class="fcv" id="fcbox"><video id="fcvid" playsinline muted preload="auto"></video><canvas id="fccv"></canvas></div><div id="fcout"></div></div>`}
   fcOut();return}}
 function fcOut(){const o=$('#fcout');if(!o||!FC)return;const K=FCK[FC.kind];
+ if(FC.step==='tap'){o.innerHTML=`<div class="card" style="margin-top:12px"><p><b>Track the bar?</b></p><p class="mut" style="margin-top:6px">Tap the centre of the plate in the picture, where the bar's end sticks out. With dumbbells, tap the end of one dumbbell. Atlas follows that spot to draw the bar path and check it.</p>
+  <div class="gap" style="display:flex;flex-direction:column;gap:8px;margin-top:12px"><button class="btn pri wide" data-fc="tapgo" ${FC.tapPt?'':'disabled style="opacity:.5"'}>${FC.tapPt?'Start the check':'Tap the plate first'}</button><button class="btn wide" data-fc="tapskip">Skip, track my body only</button></div></div>`;return}
  if(FC.step==='run'){o.innerHTML=`<div class="card" style="margin-top:12px"><p><b>${esc(FC.msg||'Starting…')}</b></p><div class="fcbar"><i style="width:${r0((FC.prog||0)*100)}%"></i></div><p class="mut" style="margin-top:8px">Keep Atlas open while it checks. The video stays on this phone.</p><div style="margin-top:12px"><button class="btn wide" data-fc="stop">Stop</button></div></div>`;return}
  const R=FC.res;if(FC.err){o.innerHTML=`<div class="card" style="margin-top:12px"><p><b>${esc(FC.err)}</b></p>${FC.errSub?`<p class="mut" style="margin-top:6px">${esc(FC.errSub)}</p>`:''}<div class="gap" style="display:flex;flex-direction:column;gap:8px;margin-top:14px"><button class="btn pri wide" data-fc="again">Try another video</button><button class="btn wide" data-fc="close">Close</button></div></div>`;return}
  if(!R)return;let h='';
@@ -2093,7 +2142,9 @@ function fcClick(ev){const b=ev.target.closest('[data-fc]');if(!b||!FC)return;co
  if(a==='q'){try{localStorage.setItem('atlas.fcq',b.dataset.q)}catch(e){}fcRender();return}
  if(a==='cam'||a==='lib'){const i=$(a==='cam'?'#fccam':'#fcfile');i.value='';i.click();return}
  if(a==='stop'){FC.cancel=true;return}
- if(a==='again'){const v=$('#fcvid');if(v){try{v.pause()}catch(e){}v.removeAttribute('src')}if(FC.url)URL.revokeObjectURL(FC.url);Object.assign(FC,{step:'film',url:null,res:null,err:null,F:null,noted:false});$('#fc').innerHTML='';fcRender();return}
+ if(a==='tapgo'){if(FC.tapPt&&FC.tapDone)FC.tapDone(FC.tapPt);return}
+ if(a==='tapskip'){if(FC.tapDone)FC.tapDone(null);return}
+ if(a==='again'){const v=$('#fcvid');if(v){try{v.pause()}catch(e){}v.removeAttribute('src')}if(FC.url)URL.revokeObjectURL(FC.url);Object.assign(FC,{step:'film',url:null,res:null,err:null,F:null,noted:false,barPt:undefined,tapPt:null,tapDone:null});$('#fc').innerHTML='';fcRender();return}
  if(a==='rep'){const r=FC.res&&FC.res.reps[+b.dataset.i];const v=$('#fcvid');if(r&&v){v.pause();v.currentTime=r.p;$('#fcbox').scrollIntoView({block:'start',behavior:'smooth'})}return}
  if(a==='note'){const e=findE(FC.key);if(!e||FC.noted)return;e.note=(e.note?e.note.trim()+'\n':'')+fcNoteText();FC.noted=true;saveCurSoon();needRender=true;fcOut();toast('Added to the note for '+e.name);return}}
 function fcFile(ev){const f=ev.target.files&&ev.target.files[0];ev.target.value='';if(!f||!FC)return;
@@ -2106,6 +2157,13 @@ function fcFail(e){if(!FC)return;const v=$('#fcvid');if(v)try{v.pause()}catch(x)
  else if(/short/.test(m)){FC.err='This video is too short';FC.errSub='Film a whole set, from before the first rep to after the last.'}
  else{FC.err='The body tracker didn’t load';FC.errSub='It needs an internet connection the first time. Check your connection and try again.'}
  fcOut()}
+/* first frame on screen: the person taps the middle of the plate, or skips */
+async function fcAskBar(v,w,h){try{await v.play();v.pause()}catch(e){}try{v.currentTime=Math.min(.2,(v.duration||1)/3);await fcOnce(v,'seeked',3000)}catch(e){}
+ FC.step='tap';FC.tapPt=null;fcOut();const box=$('#fcbox'),cv=$('#fccv');
+ return new Promise(res=>{const done=pt=>{box.removeEventListener('click',onTap);FC.tapDone=null;res(pt)};
+  const onTap=ev=>{const r=box.getBoundingClientRect();const x=(ev.clientX-r.left)/r.width,y=(ev.clientY-r.top)/r.height;if(x<0||x>1||y<0||y>1)return;FC.tapPt={x,y};
+   const c=cv.getContext('2d');c.clearRect(0,0,w,h);const R=Math.max(10,w/30);c.lineWidth=Math.max(3,w/200);c.strokeStyle='#f5c542';c.beginPath();c.arc(x*w,y*h,R,0,7);c.moveTo(x*w-R*1.6,y*h);c.lineTo(x*w+R*1.6,y*h);c.moveTo(x*w,y*h-R*1.6);c.lineTo(x*w,y*h+R*1.6);c.stroke();fcOut()};
+  box.addEventListener('click',onTap);FC.tapDone=done})}
 const fcOnce=(el,ev,ms)=>new Promise((res,rej)=>{let to=null;const h=()=>{clearTimeout(to);el.removeEventListener(ev,h);res()};el.addEventListener(ev,h);if(ms)to=setTimeout(()=>{el.removeEventListener(ev,h);rej(new Error('video timeout '+ev))},ms)});
 async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInline=true;v.src=FC.url;
  try{await fcOnce(v,'loadedmetadata',15000)}catch(e){throw new Error('video: no metadata')}
@@ -2114,15 +2172,20 @@ async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInl
  const sc=Math.min(1,1280/Math.max(vw,vh));const w=Math.round(vw*sc),h=Math.round(vh*sc);FC.W=w;FC.H=h;
  const box=$('#fcbox');box.style.aspectRatio=`${w} / ${h}`;box.style.width=`min(100%, ${(56*w/h).toFixed(2)}vh)`;
  const cv=$('#fccv');cv.width=w;cv.height=h;
+ if(FCBAR[FC.kind]&&!fcFake&&FC.barPt===undefined){FC.barPt=await fcAskBar(v,w,h);if(FC!==myFC||FC.cancel)throw 'cancel';FC.step='run';cv.getContext('2d').clearRect(0,0,w,h)}
  FC.msg=fcLM?'Getting ready…':'Downloading the body tracker (first time only)…';fcOut();
  const lm=fcFake?{__info:'test only',__d:'CPU',detectForVideo:(s,ts)=>({landmarks:[fcFakePose(v.currentTime)]})}:await fcModel();if(FC!==myFC||FC.cancel)throw 'cancel';
  const off=document.createElement('canvas');off.width=w;off.height=h;const ox=off.getContext('2d',{willReadFrequently:false});
  const F=[];FC.F=F;let base=fcTs+1000;
  let src=off;FC.errs=0;
+ let trk=null,sm=null,smx=null;if(FC.barPt){const k=Math.min(1,360/Math.max(w,h));sm=document.createElement('canvas');sm.width=Math.round(w*k);sm.height=Math.round(h*k);smx=sm.getContext('2d',{willReadFrequently:true});trk=fcBarTracker(sm.width,sm.height)}
+ const barStep=()=>{if(!trk)return null;try{smx.drawImage(v,0,0,sm.width,sm.height);const g=fcGray(smx,sm.width,sm.height);
+   if(!trk.T){trk.init(g,FC.barPt.x*sm.width,FC.barPt.y*sm.height);return{x:FC.barPt.x*w,y:FC.barPt.y*h,s:1}}
+   const r=trk.step(g);return r?{x:r.x/sm.width*w,y:r.y/sm.height*h,s:r.s}:null}catch(e){return null}};
  const detect=t=>{let ts=Math.max(fcTs+1,Math.round(base+t*1000));fcTs=ts;const t0=performance.now();let r=null;
   try{if(src===off)ox.drawImage(v,0,0,w,h);r=lm.detectForVideo(src,ts)}catch(e){FC.errs++;FC.err1=FC.err1||String(e&&e.message||e).slice(0,120);if(src===off&&FC.errs>=3)src=v}
   const L=r&&r.landmarks&&r.landmarks[0];
-  F.push({t,p:L?L.map(q=>({x:q.x*w,y:q.y*h,v:q.visibility==null?1:q.visibility})):null});fcDraw(F.length-1);return performance.now()-t0};
+  F.push({t,p:L?L.map(q=>({x:q.x*w,y:q.y*h,v:q.visibility==null?1:q.visibility})):null,b:barStep()});fcDraw(F.length-1);return performance.now()-t0};
  FC.msg='Tracking your body…';fcOut();
  let played=false;
  if('requestVideoFrameCallback' in HTMLVideoElement.prototype){
@@ -2147,9 +2210,9 @@ async function fcRun(){const v=$('#fcvid');const myFC=FC;v.muted=true;v.playsInl
   FC.tries=(FC.tries||0)+1;const ver=FCVER.indexOf(lm.__info.split(' ')[1]);
   if(lm.__d==='GPU'&&FC.tries<3){fcCPU=true;fcLM=null;fcLoading=null;try{lm.close()}catch(e){}v.pause();return fcRun()}
   if(allErr&&ver>=0&&ver<FCVER.length-1&&FC.tries<3){fcVer0=ver+1;fcLM=null;fcLoading=null;try{lm.close()}catch(e){}v.pause();return fcRun()}}
- if(allErr){FC.step='res';FC.err='The body tracker couldn’t run here';FC.errSub=`It needs the phone’s graphics (WebGL) to read the video, and this browser didn’t allow it. Details: ${FC.err1||'unknown'}`;v.controls=true;fcOut();return}
+ if(allErr&&!F.some(f=>f.b)){FC.step='res';FC.err='The body tracker couldn’t run here';FC.errSub=`It needs the phone’s graphics (WebGL) to read the video, and this browser didn’t allow it. Details: ${FC.err1||'unknown'}`;v.controls=true;fcOut();return}
  FC.info=`${lm.__info} · ${F.length} frames, ${F.filter(f=>f.p).length} with a body · ${r0(F.length/Math.max(.1,(F.length?F[F.length-1].t-F[0].t:0)))} a second${FC.errs?` · ${FC.errs} errors: ${FC.err1}`:''}`;
- FC.raw=F;FC.F=fcSmooth(F);FC.res=fcAnalyze(FC.F,FC.kind,FC.name);FC.step='res';
+ FC.raw=F;FC.F=fcSmooth(F);FC.res=fcAnalyze(FC.F,FC.kind,FC.name,{H:h});if(allErr)FC.res.warn.unshift(`Body tracking couldn’t run on this phone, so only the bar was followed. Details: ${FC.err1||'unknown'}`);FC.step='res';
  v.controls=true;v.playbackRate=1;try{v.currentTime=FC.res.reps.length?Math.max(0,FC.res.reps[0].s-.3):0}catch(e){}
  const draw=()=>fcDrawAt(v.currentTime);v.addEventListener('seeked',draw);v.addEventListener('timeupdate',draw);
  if('requestVideoFrameCallback' in v){const loop=(n,m)=>{if(FC!==myFC)return;fcDrawAt(m&&m.mediaTime!=null?m.mediaTime:v.currentTime);v.requestVideoFrameCallback(loop)};v.requestVideoFrameCallback(loop)}
@@ -2159,17 +2222,27 @@ function fcSmooth(F,win=.1){const out=F.map(f=>({t:f.t,p:f.p?[]:null}));const me
  for(let i=0;i<F.length;i++){if(!F[i].p)continue;let a=i,b=i;while(a>0&&F[i].t-F[a-1].t<=win)a--;while(b<F.length-1&&F[b+1].t-F[i].t<=win)b++;
   for(let j=0;j<33;j++){const xs=[],ys=[];let vs=0,n=0;for(let k=a;k<=b;k++){const q=F[k].p&&F[k].p[j];if(!q)continue;n++;vs+=q.v;if(q.v>.3){xs.push(q.x);ys.push(q.y)}}
    const q=F[i].p[j];out[i].p[j]=xs.length>=2?{x:med(xs),y:med(ys),v:vs/n}:{x:q.x,y:q.y,v:q.v}}}
+ for(let i=0;i<F.length;i++){if(!F[i].b)continue;const xs=[],ys=[];for(let k=i;k>=0&&F[i].t-F[k].t<=win;k--)if(F[k].b){xs.push(F[k].b.x);ys.push(F[k].b.y)}
+  for(let k=i+1;k<F.length&&F[k].t-F[i].t<=win;k++)if(F[k].b){xs.push(F[k].b.x);ys.push(F[k].b.y)}out[i].b={x:med(xs),y:med(ys),s:F[i].b.s}}
  return out}
 function fcDrawAt(t){if(!FC||!FC.F||!FC.F.length)return;const F=FC.F;let lo=0,hi=F.length-1;while(lo<hi){const m=(lo+hi)>>1;if(F[m].t<t)lo=m+1;else hi=m}
  if(lo>0&&F[lo].t>t&&F[lo-1].p&&F[lo].p&&F[lo].t-F[lo-1].t<.25){const A=F[lo-1],B=F[lo],k=(t-A.t)/(B.t-A.t);
   fcDraw(-1,false,{t,p:A.p.map((q,j)=>({x:q.x+(B.p[j].x-q.x)*k,y:q.y+(B.p[j].y-q.y)*k,v:Math.min(q.v,B.p[j].v)}))});return}
  if(lo>0&&Math.abs(F[lo-1].t-t)<Math.abs(F[lo].t-t))lo--;fcDraw(lo,Math.abs(F[lo].t-t)>.3)}
-function fcDraw(i,stale,ff){const cv=$('#fccv');if(!cv||!FC||!FC.F)return;const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);const f=ff||FC.F[i];if(!f||!f.p||stale)return;
+/* bar path of the rep on screen (or the last 2 s while tracking), a straight up-and-down guide from where it started, and the bar now */
+function fcDrawBar(c,t,lw){const F=FC.F;if(!F||!F.some(f=>f.b))return;let t0=t-2;
+ if(FC.res&&FC.res.reps){const r=FC.res.reps.find(r=>t>=r.s-.3&&t<=r.e+.3);if(r)t0=r.s-.3;else return}
+ const pts=F.filter(f=>f.b&&f.t>=t0&&f.t<=t+.001).map(f=>f.b);if(!pts.length)return;
+ c.save();c.setLineDash([lw*2,lw*2]);c.strokeStyle='rgba(245,197,66,.55)';c.lineWidth=lw*.8;c.beginPath();c.moveTo(pts[0].x,0);c.lineTo(pts[0].x,c.canvas.height);c.stroke();c.restore();
+ c.strokeStyle='#f5c542';c.lineWidth=lw*1.3;c.lineJoin='round';c.beginPath();pts.forEach((q,k)=>k?c.lineTo(q.x,q.y):c.moveTo(q.x,q.y));c.stroke();
+ const q=pts[pts.length-1];c.lineWidth=lw;c.beginPath();c.arc(q.x,q.y,lw*3,0,7);c.stroke()}
+function fcDraw(i,stale,ff){const cv=$('#fccv');if(!cv||!FC||!FC.F)return;const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);const f=ff||FC.F[i];if(!f||stale)return;if(!f.p){fcDrawBar(c,f.t,Math.max(2,cv.width/180));return}
  const p=f.p;const lw=Math.max(2,cv.width/180);const ac=getComputedStyle(document.documentElement).getPropertyValue('--ac').trim()||'#378ADD';
  const side=FC.res?FC.res.side:null;c.lineCap='round';
  for(const[a,b]of FCBONES){const A=p[a],B=p[b];if(A.v<.3||B.v<.3)continue;const near=side==null||(a%2===(side===0?1:0)&&b%2===(side===0?1:0));
   c.strokeStyle=near?ac:'rgba(255,255,255,.55)';c.lineWidth=near?lw*1.4:lw;c.beginPath();c.moveTo(A.x,A.y);c.lineTo(B.x,B.y);c.stroke()}
  for(let j=11;j<33;j++){const q=p[j];if(q.v<.3)continue;c.fillStyle=q.v<.6?'#e0a03a':'#fff';c.beginPath();c.arc(q.x,q.y,lw*1.3,0,7);c.fill()}
+ fcDrawBar(c,f.t,lw);
  /* rep number over the video while a rep plays */
  if(FC.res&&FC.res.reps){const k=FC.res.reps.findIndex(r=>f.t>=r.s-.05&&f.t<=r.e+.05);if(k>=0){const r=FC.res.reps[k];const bad=!r.unclear&&r.f.length;
   const fs=Math.round(cv.width/24);c.font=`600 ${fs}px -apple-system,system-ui,sans-serif`;const txt=`Rep ${k+1}${r.unclear?'':bad?' ⚠':' ✓'}`;const tw=c.measureText(txt).width;

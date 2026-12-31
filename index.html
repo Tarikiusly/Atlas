@@ -189,7 +189,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 details summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:36px;display:flex;align-items:center}
 .rc0{fill:#b8433d}.rc1{fill:#b98330}.rc2{fill:#2f8a61}.hleg i.rc0{background:#b8433d}.hleg i.rc1{background:#b98330}.hleg i.rc2{background:#2f8a61}
-.rad{width:100%;max-width:360px;height:auto;display:block;margin:4px auto 0}.rad text{fill:var(--mut);font-size:11px}.rad text.v{fill:var(--ink);font-size:12px;font-weight:600}
+.rad{width:100%;max-width:400px;height:auto;display:block;margin:4px auto 0}.rad text{fill:var(--mut);font-size:11px}.rad text.v{fill:var(--ink);font-size:12px;font-weight:600}
 .score{display:flex;gap:16px;align-items:center}.ring{flex:none;width:88px;height:88px;border-radius:50%;background:conic-gradient(var(--ac) calc(var(--p)*1%),var(--p2) 0);display:flex;align-items:center;justify-content:center}.ring b{width:70px;height:70px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:28px}
 .vbars{display:flex;gap:4px;height:130px;align-items:stretch}.vbars>div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px}.vbars b{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center}.vbars i{width:70%;max-width:26px;background:var(--acm);border-radius:4px 4px 0 0;min-height:2px;display:block}.vbars .on i{background:var(--ac)}.vbars span{font-size:11px;color:var(--dim)}.vbars small{font-size:11px;color:var(--mut);min-height:15px}
 .mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
@@ -971,7 +971,7 @@ function balData(off){const c={};BAL.forEach(([k])=>c[k]=0);let n=0;
  for(let o=off-3;o<=off;o++){const d=weekData(o);if(d.ss.length)n++;for(const s of d.ss)for(const e of s.entries||[]){const k=balKey(e);if(k)c[k]+=e.sets.filter(x=>isWork(e,x)).length}}
  for(const k in c)c[k]=Math.round(c[k]/Math.max(1,n)*10)/10;return{c,n}}
 function radarSVG(c){
- const W=300,H=250,cx=150,cy=124,R=82;const mx=Math.max(1,...BAL.map(([k])=>c[k]));
+ const W=360,H=250,cx=180,cy=124,R=82;const mx=Math.max(1,...BAL.map(([k])=>c[k]));
  const pt=(i,f)=>{const a=-Math.PI/2+i*Math.PI/3;return[cx+Math.cos(a)*R*f,cy+Math.sin(a)*R*f]};
  const poly=f=>BAL.map((_,i)=>pt(i,typeof f==='function'?f(i):f).map(v=>v.toFixed(1)).join(',')).join(' ');
  let g=[1/3,2/3,1].map(f=>`<polygon points="${poly(f)}" fill="none" stroke="#2c2c2c"/>`).join('');

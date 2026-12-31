@@ -149,6 +149,7 @@ nav.tabs a.on{color:var(--ink)}
 .bmcap{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;margin-top:4px}
 .bmcap div{display:flex;gap:2px}
 .hmap .bmfig svg{height:236px}
+.rcard .hmap .bmfig svg{height:170px}.rcard .bmfig{gap:20px;margin-top:10px}
 .hmm{stroke:var(--bg);stroke-width:.7;cursor:pointer}
 .hmm.sel{stroke:var(--ink);stroke-width:1.2}
 .hm0{fill:#2f2f2f}.hm1{fill:var(--acd)}.hm2{fill:var(--acm)}.hm3{fill:var(--ac)}.hm4{fill:var(--warn)}
@@ -657,6 +658,7 @@ function vTrain(){
  h+=`<div class="toprow"><div><small>${esc(fdate(td))}</small><h1>${today.length?'Today':doneT.length?'Done for today':'Start a workout'}</h1></div></div>`;
  if(doneT.length)h+=`<div class="card" style="margin-bottom:12px">${doneT.map(r=>{const s=startedToday(r);return `<p><span style="color:var(--ok)">✓</span> <b>${esc(r.name)}</b> <span class="mut">done today${s.end?' · '+esc(hm(s.end-s.start)):''}</span></p>`}).join('')}</div>`;
  if(!R.length)h+=`<div class="card gap"><p>You don't have any workouts yet. Build your own, or start from a template you can change.</p><button class="btn pri wide" data-a="newroutine">Create a workout</button><button class="btn wide" data-a="gotpl">Start from a template</button></div>`;
+ if(done().length)h+=recHTML();
  for(const r of today)h+=rCard(r,true);
  const rest=R.filter(r=>!sched.includes(r));
  if(rest.length)h+=`<h3>${today.length||doneT.length?'Other workouts':'Your workouts'}</h3><div class="list">${rest.map(r=>rCard(r,false)).join('')}</div>`;
@@ -942,7 +944,7 @@ function pWeek(all){
  h+=`<div class="hrow" style="margin-top:14px"><button class="btn sm ghost" data-a="wk-" aria-label="Previous week">‹</button><b>${S.wk===0?'This week':'Week of '+esc(sdate(ymd(W.ws)))}</b><button class="btn sm ghost" data-a="wk+" ${S.wk>=0?'disabled':''} aria-label="Next week">›</button></div>
  <div class="kv" style="margin:12px 0"><div><b>${W.ss.length}</b><span>sessions</span></div><div><b>${Math.round(W.sets)}</b><span>hard sets</span></div><div><b>${esc(ton(W.vol))}</b><span>volume</span></div></div><p class="mut">${dv(W.vol,P.vol)}</p>`;
  h+=heatHTML(W);
- h+=recHTML();
+ h+=`<p class="mut" style="margin-top:14px">How recovered each muscle is today is on the Train tab, above your workout. <button class="lk" data-a="gorec" style="min-height:0;margin:0;padding:0">Open Train</button></p>`;
  h+=balHTML();
  const ms=Object.entries(W.mus).filter(([k])=>k!=='Cardio').sort((a,b)=>b[1]-a[1]);
  h+=`<h3>Hard sets per muscle</h3>`;
@@ -1008,10 +1010,10 @@ function recCap(R){const m=S.recSel;
  const r=R[m];if(!r)return `<b>${esc(m)}</b>: ready. Not trained in the last 7 days.`;
  return `<b>${esc(m)}</b>: about ${r.pc}% recovered. ${esc(r.name)} on ${esc(dtime(r.end))} gave it ${esc(nf(r.sets))} hard set${r.sets===1?'':'s'}${r.pc<100?`, so it should be ready around ${esc(dtime(r.ready))}`:''}.`}
 function recHTML(){const R=recovery();
- return `<h3 style="margin-top:18px">Recovery right now</h3>${S.wk!==0?'<p class="mut" style="margin-top:-4px">This map shows today, not the week picked above.</p>':''}<div class="hmap"><div class="bmfig">${['Front','Back'].map(s=>`<div>${recSVG(s,R,S.recSel)}<small>${s}</small></div>`).join('')}</div>
+ return `<div class="card rcard" style="margin-bottom:12px"><h3 style="margin:0 0 2px">Ready today</h3><p class="mut" style="margin:0">Recovery from your last 7 days of training.</p><div class="hmap"><div class="bmfig">${['Front','Back'].map(s=>`<div>${recSVG(s,R,S.recSel)}<small>${s}</small></div>`).join('')}</div>
  <p class="mut" id="rccap" style="margin-top:6px">${recCap(R)}</p>
  <div class="hleg">${RB.map((t,i)=>`<span><i class="rc${i}"></i>${t}</span>`).join('')}</div>
- <p class="dim" style="font-size:12px;margin-top:6px">An estimate from your logged sets: about a day plus 6 hours for each hard set, up to 4 days. Sleep and soreness matter too.</p></div>`}
+ <p class="dim" style="font-size:12px;margin-top:6px">An estimate from your logged sets: about a day plus 6 hours for each hard set, up to 4 days. Sleep and soreness matter too.</p></div></div>`}
 
 /* ---------- movement balance: weekly sets for six movement patterns, as a radar ---------- */
 const BAL=[['vpush','Vertical push'],['hpush','Horizontal push'],['squat','Squat (knee)'],['vpull','Vertical pull'],['hpull','Horizontal pull'],['hinge','Hinge (hip)']];
@@ -1635,6 +1637,7 @@ main.addEventListener('click',ev=>{
  case 'again':{if(S.cur){toast('Finish the session in progress first');return}const o=S.sessions[id];const n=Date.now();const ns={id:uid(),rid:o.rid,name:o.name,date:ymd(new Date()),start:n,mark:n,end:null,status:'active',note:'',rests:[],restRun:null,entries:o.entries.map(e=>mkEntry(e.exId,{sets:e.sets.filter(x=>!x.warm).length||1,repMin:e.target?e.target.repMin:'',repMax:e.target?e.target.repMax:'',rir:e.target?e.target.rir:'',rest:e.rest,group:e.group})),updatedAt:0};S.cur=ns;saveSess(ns);go('train');scTop();return}
  /* progress */
  case 'ptab':S.ptab=id;render();scTop();return;
+  case 'gorec':go('train');return;
   case 'recm':{S.recSel=S.recSel===id?null:id;document.querySelectorAll('#main [data-a="recm"]').forEach(g=>g.classList.toggle('sel',g.dataset.id===S.recSel));const c=$('#rccap');if(c)c.innerHTML=recCap(recovery());return}
   case 'repk':S.repK=id;render();return;
   case 'repshare':{const R=repSel();showShare(reportCanvas(R),`atlas-${R.kind}-${R.k==='m0'||R.k==='m1'?MO[R.a.getMonth()].toLowerCase()+'-'+R.a.getFullYear():R.l}.png`,'Training report picture');return}

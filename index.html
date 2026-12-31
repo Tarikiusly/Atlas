@@ -2060,7 +2060,7 @@ function fcAnalyze(F,kind,name,o={}){const K=FCK[kind];const out={kind,name,fram
  /* reps slowing down: last lifting phase much longer than the first */
  const up=out.reps.filter(r=>!r.unclear&&!r.open).map(r=>K.pk===-1?r.tB:r.tA);
  if(up.length>=4&&up[up.length-1]>1.7*up[0]&&up[up.length-1]>1)out.slow=true;
- if(out.clear<.75)out.warn.push(`Your body was clear in only ${r0(out.clear*100)}% of the video, so some reps may be missed.`);
+ if(out.clear<.75&&out.clear>0)out.warn.push(`Your body was clear in only ${r0(out.clear*100)}% of the video, so some reps may be missed.`);
  return out}
 
 /* ---------- loading the tracker ---------- */
@@ -2123,7 +2123,7 @@ function fcOut(){const o=$('#fcout');if(!o||!FC)return;const K=FCK[FC.kind];
  if(R.unclear){h+=`<div class="card" style="margin-top:12px"><h2>Too unclear to judge</h2><p style="margin-top:6px">Atlas could see your body clearly in only ${r0((R.clear!=null?R.clear:R.tracked)*100)}% of the video, so it won’t guess.</p>${R.warn.map(w=>`<p class="warnl">${esc(w)}</p>`).join('')}</div>`+film}
  else if(R.noreps){h+=`<div class="card" style="margin-top:12px"><h2>No clear reps found</h2><p style="margin-top:6px">Atlas tracked you, but didn’t see the up-and-down movement of a ${esc(K.n.toLowerCase())}. Check that the right lift is picked, and that the camera didn’t move during the set.</p>${R.warn.map(w=>`<p class="warnl">${esc(w)}</p>`).join('')}</div>`+film}
  else{const n=R.reps.length;
-  h+=`<div class="card" style="margin-top:12px"><div class="stats" style="grid-template-columns:repeat(3,1fr)"><div><b>${n}</b><small>rep${n===1?'':'s'} found</small></div><div><b>${R.tips.length?R.tips.length:'✓'}</b><small>${R.tips.length?'thing'+(R.tips.length===1?'':'s')+' to work on':'nothing flagged'}</small></div><div><b>${r0(R.clear*100)}%</b><small>of the video clear</small></div></div>
+  h+=`<div class="card" style="margin-top:12px"><div class="stats" style="grid-template-columns:repeat(3,1fr)"><div><b>${n}</b><small>rep${n===1?'':'s'} found</small></div><div><b>${R.tips.length?R.tips.length:'✓'}</b><small>${R.tips.length?'thing'+(R.tips.length===1?'':'s')+' to work on':'nothing flagged'}</small></div>${R.bar?`<div><b>${r0(R.barCov*100)}%</b><small>of the video with the bar tracked</small></div>`:`<div><b>${r0(R.clear*100)}%</b><small>of the video clear</small></div>`}</div>
    ${R.warn.map(w=>`<p class="warnl">${esc(w)}</p>`).join('')}</div>`;
   h+=`<h3>${R.tips.length?'Tips':'Result'}</h3><div class="card">${R.tips.length?`<ol class="fcol">${R.tips.map(x=>`<li>${esc(x.txt)} <span class="mut">(${x.n} of ${R.judged} reps)</span></li>`).join('')}</ol>`:`<p>Nothing Atlas checks for came up in ${R.judged===n?'these reps':'the reps it could judge'}. Watch the video with the skeleton to check what it can’t see.</p>`}
    ${R.slow?`<p class="mut" style="margin-top:8px">Your last rep took much longer to lift than your first, so you were close to your limit.</p>`:''}</div>`;

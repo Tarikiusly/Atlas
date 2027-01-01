@@ -185,6 +185,12 @@ nav.tabs a.on{color:var(--ink)}
 .hmm.sel{stroke:var(--ink);stroke-width:1.2}
 .hm0{fill:#2f2f2f}.hm1{fill:var(--acd)}.hm2{fill:var(--acm)}.hm3{fill:var(--ac)}.hm4{fill:var(--warn)}
 .hleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mut);margin-top:8px}
+.hmx{margin:4px 0 0;padding:0;min-height:40px;font-size:14px}
+.hmex{list-style:none;margin:4px 0 2px;padding:0;border-top:1px solid var(--ln)}
+.hmex li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 2px;border-bottom:1px solid var(--ln)}
+.hmex li>span:first-child{min-width:0}
+.hmex li small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.hmex li .v{white-space:nowrap;color:var(--ink);font-size:14px}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:10px}
 .cal .wh{font-size:11px;color:var(--dim);text-align:center;padding-bottom:2px}
 .cal button,.cal span.c{height:46px;border-radius:9px;background:var(--p1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;color:var(--mut)}
@@ -1950,9 +1956,22 @@ function heatSVG(side,mus,sel){const B=BM[side];
 function heatCap(mus){const m=S.heatSel;const when=S.wk===0?'this week':'that week';
  if(!m)return `Tap a muscle to see its sets ${when}. The brighter the blue, the more sets.`;
  const v=Math.round((mus[m]||0)*2)/2;return `<b>${esc(m)}</b>: ${v?esc(nf(v))+' hard set'+(v===1?'':'s'):'no sets'} ${when}.`}
+/* exercises behind a muscle's sets in the week shown: one row per exercise per workout, oldest first */
+function heatEx(W,m){const out=[];
+ for(const s of W.ss.slice().sort((a,b)=>(a.date<b.date?-1:a.date>b.date?1:(a.start||0)-(b.start||0))))for(const e of s.entries||[]){
+  const main=e.muscle===m,help=!main&&(e.sec||[]).includes(m);if(!main&&!help)continue;
+  const n=e.sets.filter(x=>isWork(e,x)).length;if(!n)continue;out.push({name:e.name,d:s.date,wn:s.name,n,help})}
+ return out}
+function heatBox(W){const m=S.heatSel;const L=m?heatEx(W,m):[];
+ let h=`<p class="mut" id="hmcap" style="margin-top:6px">${heatCap(W.mus)}</p>`;
+ if(!L.length)return h;
+ h+=`<button class="lk hmx" data-a="heatx" aria-expanded="${!!S.heatOpen}">${S.heatOpen?'Hide exercises':`Show the ${L.length===1?'exercise':L.length+' exercises'}`}</button>`;
+ if(S.heatOpen)h+=`<ul class="hmex">${L.map(x=>{const d=pymd(x.d);return `<li><span>${esc(x.name)}<small>${WD[d.getDay()]} ${d.getDate()} ${MO[d.getMonth()]} · ${esc(x.wn||'Workout')}</small></span><span class="v">${x.n} set${x.n===1?'':'s'}${x.help?`<small>helper, counts ${esc(nf(x.n/2))}</small>`:''}</span></li>`}).join('')}</ul>`;
+ return h}
+function heatRefresh(){const W=weekData(S.wk);document.querySelectorAll('#main [data-a="heat"]').forEach(g=>g.classList.toggle('sel',g.dataset.id===S.heatSel));const c=$('#hmbox');if(c)c.innerHTML=heatBox(W)}
 function heatHTML(W){
  return `<h3>Muscle map</h3><div class="hmap"><div class="bmfig">${['Front','Back'].map(s=>`<div>${heatSVG(s,W.mus,S.heatSel)}<small>${s}</small></div>`).join('')}</div>
- <p class="mut" id="hmcap" style="margin-top:6px">${heatCap(W.mus)}</p>
+ <div id="hmbox">${heatBox(W)}</div>
  <div class="hleg">${HB.map((t,i)=>`<span><i class="hm${i}" style="background:${['#2f2f2f','var(--acd)','var(--acm)','var(--ac)','var(--warn)'][i]}"></i>${t}</span>`).join('')}</div></div>`}
 /* workout summary picture: drawn on a canvas, shown first, then shared or saved as a PNG */
 function bestSet(e){const ws=e.sets.filter(x=>x.done&&!x.warm);if(!ws.length)return '';
@@ -2269,6 +2288,8 @@ function finish(){
  if(!any){ask('No sets are ticked yet. Finish anyway?','Finish',()=>{doIt()},{sub:'An empty session is still kept in your history. You can delete it there.'});return}
  if(open)ask(`${open} set${open>1?'s are':' is'} not ticked.`,'Finish workout',doIt,{sub:'Unticked sets are left out of the log.',cancel:'Keep training'});else doIt();
 }
+/* muscle map: a tap anywhere but a muscle or its caption and list clears the selected muscle */
+document.addEventListener('click',ev=>{if(!S.heatSel)return;const t=ev.target;if(t&&t.closest&&t.closest('[data-a="heat"],#hmbox'))return;S.heatSel=null;S.heatOpen=false;heatRefresh()},true);
 main.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;audioUnlock();
  const s=S.cur;
@@ -2394,7 +2415,8 @@ main.addEventListener('click',ev=>{
   case 'phopen':openPhoto(id);return;
   case 'accent':st().accent=id;saveProg();render();return;
   case 'jump':{const t=$(`#main section[data-k="${CSS.escape(b.dataset.k)}"]`);if(t&&t.scrollIntoView)t.scrollIntoView({block:'start',behavior:'smooth'});return}
-  case 'heat':{S.heatSel=S.heatSel===id?null:id;const mus=weekData(S.wk).mus;document.querySelectorAll('#main [data-a="heat"]').forEach(g=>g.classList.toggle('sel',g.dataset.id===S.heatSel));const c=$('#hmcap');if(c)c.innerHTML=heatCap(mus);return}
+  case 'heat':{S.heatSel=S.heatSel===id?null:id;if(!S.heatSel)S.heatOpen=false;heatRefresh();return}
+  case 'heatx':S.heatOpen=!S.heatOpen;heatRefresh();return;
  case 'wk-':S.wk--;render();return;
  case 'wk+':if(S.wk<0)S.wk++;render();return;
  case 'bwsave':{const d=$('#bwd').value||ymd(new Date());const kg=num($('#bww').value);if(!(kg>20&&kg<400)){toast('Enter your weight in kg');return}S.body.entries=S.body.entries.filter(x=>x.d!==d);S.body.entries.push({d,kg});saveBody();render();toast('Weight saved');return}

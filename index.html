@@ -94,8 +94,8 @@ nav.tabs a.on{color:var(--ink)}
 .restc{display:flex;gap:6px;align-items:center}
 .rr{display:flex;align-items:center;gap:4px;margin:1px 0 2px}
 .rr i{flex:1;height:1px;background:var(--ln)}
-.rr .rt{min-height:32px;padding:0 12px;border-radius:16px;font-size:13px;font-weight:600;color:var(--ac);background:var(--acd)}
-.rr .rb{width:36px;min-height:32px;border-radius:16px;color:var(--mut);font-size:17px;background:var(--p2)}
+.rr .rt{min-height:44px;padding:0 14px;border-radius:22px;font-size:13px;font-weight:600;color:var(--ac);background:var(--acd)}
+.rr .rb{width:44px;min-height:44px;border-radius:22px;color:var(--mut);font-size:17px;background:var(--p2)}
 .ssb{border-left:3px solid var(--ac);padding-left:10px}
 .sstag{font-size:12px;color:var(--ac);font-weight:600;margin-bottom:4px}
 .menu{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
@@ -200,6 +200,8 @@ nav.tabs a.on{color:var(--ink)}
 .modal .acts.stack{flex-direction:column}
 .modal .acts.stack .btn{flex:none;width:100%}
 .modal .acts.stack [data-m=yes]{order:-2}.modal .acts.stack [data-m=mid]{order:-1}
+#savebar{position:relative;z-index:95;display:flex;gap:10px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;background:#5a1d1d;color:#fff;font-size:13px;line-height:1.35}
+#savebar>div{flex:1}#savebar .btn{flex:none}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));z-index:90;background:var(--ink);color:#111;padding:10px 16px;border-radius:22px;font-size:14px;font-weight:600;max-width:90vw;text-align:center}
 /* progress */
 .bars>div{display:grid;grid-template-columns:92px minmax(0,1fr) 44px;gap:8px;align-items:center;font-size:14px;padding:4px 0}
@@ -446,8 +448,8 @@ const TPL={
 };
 
 /* ---------- state ---------- */
-const emptyProg=()=>({routines:[],custom:{},settings:{rest:120,setSec:40,stepBar:2.5,stepDb:2,sound:true,barMode:'plates',barKg:20},updatedAt:0});
-const normProg=p=>{p=p||emptyProg();p.routines=Array.isArray(p.routines)?p.routines:[];p.custom=p.custom&&typeof p.custom==='object'?p.custom:{};p.settings=Object.assign({rest:120,setSec:40,stepBar:2.5,stepDb:2,sound:true,barMode:'plates',barKg:20},p.settings||{});return p};
+const emptyProg=()=>({routines:[],custom:{},settings:{rest:120,setSec:40,stepBar:2.5,stepDb:2,sound:true,autoRest:false,barMode:'plates',barKg:20},updatedAt:0});
+const normProg=p=>{p=p||emptyProg();p.routines=Array.isArray(p.routines)?p.routines:[];p.custom=p.custom&&typeof p.custom==='object'?p.custom:{};p.settings=Object.assign({rest:120,setSec:40,stepBar:2.5,stepDb:2,sound:true,autoRest:false,barMode:'plates',barKg:20},p.settings||{});return p};
 const S={viewR:null,tplV:null,weekV:false,weekSel:null,weekAdd:null,draft:null,prog:emptyProg(),body:{entries:[],updatedAt:0},sessions:{},cur:null,view:'train',editR:null,summary:null,hist:null,progEx:null,wk:0,menu:null,dl:null};
 const st=()=>S.prog.settings;
 const ex=id=>(S.prog.custom&&S.prog.custom[id])||LIB[id]||null;
@@ -466,8 +468,22 @@ const done=()=>Object.values(S.sessions).filter(s=>s.status==='done').sort((a,b)
 /* ---------- storage: account database with a copy on this device ---------- */
 const LS='gymtrain.v1';
 let db=null,conn='connecting',pend=new Set();const syncd={prog:false,body:false,sess:false};const busy={},again={};
-function lsSave(){try{localStorage.setItem(LS,JSON.stringify({prog:S.prog,body:S.body,sessions:S.sessions,pend:[...pend],cur:S.cur?S.cur.id:null}))}catch(e){}}
-function lsLoad(){try{const d=JSON.parse(localStorage.getItem(LS)||'null');if(!d)return;S.prog=normProg(d.prog);S.body=d.body&&Array.isArray(d.body.entries)?d.body:{entries:[],updatedAt:0};S.sessions=d.sessions||{};pend=new Set(d.pend||[]);const c=d.cur&&S.sessions[d.cur];if(c&&(c.status==='active'||c.edit))S.cur=c}catch(e){}}
+/* H2: a failed save (storage full) shows a banner until a save works again */
+let saveBad=false;
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify({prog:S.prog,body:S.body,sessions:S.sessions,pend:[...pend],cur:S.cur&&!S.cur.edit?S.cur.id:null}));if(saveBad){saveBad=false;saveBanner()}return true}catch(e){if(!saveBad){saveBad=true;saveBanner()}return false}}
+function saveBanner(){let b=document.getElementById('savebar');
+ if(!saveBad){if(b)b.remove();return}
+ if(!b){b=document.createElement('div');b.id='savebar';b.setAttribute('role','alert');b.innerHTML=`<div><b>Not saved.</b> This phone has no room left for Atlas, so new changes are lost if you close it. Export a backup now.</div><button class="btn sm pri" type="button">Export backup</button>`;
+  b.querySelector('button').addEventListener('click',()=>exportData('json'));document.body.insertBefore(b,document.body.firstChild)}}
+/* M4: a past session being edited is a separate draft (localStorage atlas.editdraft); the saved session only changes on Save */
+const EDK='atlas.editdraft';
+function saveDraft(s){try{localStorage.setItem(EDK,JSON.stringify(s))}catch(e){if(!saveBad){saveBad=true;saveBanner()}}}
+function dropDraft(){try{localStorage.removeItem(EDK)}catch(e){}}
+function lsLoad(){try{const d=JSON.parse(localStorage.getItem(LS)||'null');if(!d)return;S.prog=normProg(d.prog);S.body=d.body&&Array.isArray(d.body.entries)?d.body:{entries:[],updatedAt:0};S.sessions=d.sessions||{};pend=new Set(d.pend||[]);const c=d.cur&&S.sessions[d.cur];if(c&&c.status==='active')S.cur=c;
+ /* sessions saved mid-edit by older versions: the stored copy drops the edit flag, and editing goes on in a draft */
+ for(const x of Object.values(S.sessions))if(x&&x.edit){delete x.edit;if(!S.cur&&!localStorage.getItem(EDK))saveDraft(Object.assign(clone(x),{edit:true}))}
+ }catch(e){}
+ try{const dr=JSON.parse(localStorage.getItem(EDK)||'null');if(dr&&dr.edit&&S.sessions[dr.id]&&!S.cur)S.cur=dr;else if(dr)dropDraft()}catch(e){dropDraft()}}
 const PILL={connecting:'Connecting…',cloud:'Saved to your account',saving:'Saving…',local:'Saved on this phone',slow:'Still connecting, saved on this device',error:'Saved on this phone'};
 function setConn(c){conn=c;if(c==='local'||c==='error')setTimeout(dateCheckWhenReady,0);const p=$('#pill');if(p){p.className='pill '+c;p.lastElementChild.textContent=PILL[c]||c}}
 function anyBusy(){return Object.values(busy).some(Boolean)}
@@ -483,11 +499,14 @@ function push(k){
 }
 function onErr(e){const c=e&&e.code;if(c==='quota_exceeded')toast('Your account storage is full. Your data is kept on this device.');if(['revoked','not_granted','capability_disabled','capability_removed'].includes(c)){db=null;setConn('error')}else if(conn==='saving')setConn('cloud')}
 function saveProg(){S.prog.updatedAt=Date.now();lsSave();push('prog')}
-let tProg=0;function saveProgSoon(){clearTimeout(tProg);tProg=setTimeout(saveProg,600)}
+let tProg=0;function saveProgSoon(){clearTimeout(tProg);tProg=setTimeout(()=>{tProg=0;saveProg()},600)}
 function saveBody(){S.body.updatedAt=Date.now();lsSave();push('body')}
-function saveSess(s){s.updatedAt=Date.now();S.sessions[s.id]=s;lsSave();push('s:'+s.id)}
-let tCur=0;function saveCurSoon(){clearTimeout(tCur);tCur=setTimeout(()=>{if(S.cur)saveSess(S.cur)},700)}
-function saveCurNow(){clearTimeout(tCur);if(S.cur)saveSess(S.cur)}
+function saveSess(s){if(s.edit){saveDraft(s);return}s.updatedAt=Date.now();S.sessions[s.id]=s;lsSave();push('s:'+s.id)}
+let tCur=0;function saveCurSoon(){clearTimeout(tCur);tCur=setTimeout(()=>{tCur=0;if(S.cur)saveSess(S.cur)},700)}
+function saveCurNow(){clearTimeout(tCur);tCur=0;if(S.cur)saveSess(S.cur)}
+/* H3: anything still waiting to be saved is saved when the app is closed or hidden */
+function flushSaves(){if(tCur)saveCurNow();if(tProg){clearTimeout(tProg);tProg=0;saveProg()}}
+addEventListener('pagehide',flushSaves);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushSaves()});
 function delSess(id){delete S.sessions[id];lsSave();push('s:'+id)}
 function checkConn(){if(syncd.prog&&syncd.body&&syncd.sess&&!anyBusy())setConn('cloud');dateCheckWhenReady()}
 function mergeDoc(k,r,md){
@@ -533,7 +552,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(needRender&&!(docume
 /* ---------- ui helpers ---------- */
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
 function ask(msg,ok,cb,opt={}){
- const m=$('#modal');m.innerHTML=`<div class="modal"><div><p>${esc(msg)}</p>${opt.sub?`<p class="mut" style="margin-top:6px">${esc(opt.sub)}</p>`:''}<div class="acts${opt.mid?' stack':''}"><button class="btn" data-m="no">${esc(opt.cancel||'Cancel')}</button>${opt.mid?`<button class="btn" data-m="mid">${esc(opt.mid.label)}</button>`:''}<button class="btn ${opt.danger?'bad':'pri'}" data-m="yes">${esc(ok)}</button></div></div></div>`;
+ const m=$('#modal');m.innerHTML=`<div class="modal"><div><p>${esc(msg)}</p>${opt.sub?`<p class="mut" style="margin-top:6px">${esc(opt.sub)}</p>`:''}<div class="acts${opt.mid?' stack':''}">${opt.one?'':`<button class="btn" data-m="no">${esc(opt.cancel||'Cancel')}</button>`}${opt.mid?`<button class="btn" data-m="mid">${esc(opt.mid.label)}</button>`:''}<button class="btn ${opt.danger?'bad':'pri'}" data-m="yes">${esc(ok)}</button></div></div></div>`;
  m.onclick=ev=>{const b=ev.target.closest('[data-m]');if(!b&&ev.target.classList.contains('modal')){m.innerHTML='';return}if(!b)return;m.innerHTML='';if(b.dataset.m==='yes')cb();else if(b.dataset.m==='mid'&&opt.mid)opt.mid.cb();else if(opt.onNo)opt.onNo()};
 }
 /* sound: iOS only plays Web Audio after a tap has started the audio context, so every tap keeps it running */
@@ -552,20 +571,33 @@ function lastEntry(exId,beforeStart,skipId){
  return null;
 }
 function stepFor(x){return ['Dumbbell','Kettlebell'].includes(x&&x.equip)?(+st().stepDb||2):(+st().stepBar||2.5)}
+/* progression: double progression with straight sets (one weight for all working sets, more reps first, then more weight).
+   All planned sets at the top of the range, at or near the target RIR: one step up, back to the bottom of the range.
+   Some sets below the top, or fewer sets than planned: same weight. Best set under the range and well past the target RIR: about 5% less, at least one step.
+   Sets at different weights (old pyramid sets): the middle weight for all sets, with one rep target. */
 function suggest(exId,t,beforeStart,skipId){
  const x=ex(exId)||{};const L=lastEntry(exId,beforeStart,skipId);if(!L||x.kind==='cardio')return null;
  const work=L.e.sets.filter(s=>s.done&&!s.warm&&+s.r>0);if(!work.length)return null;
  const repMin=+t.repMin||+t.repMax||0,repMax=+t.repMax||repMin;const tr=t.rir===''||t.rir==null?2:+t.rir;
+ const planned=Math.max(1,+(L.e.target&&L.e.target.sets)||+t.sets||work.length);const allSets=work.length>=planned;
  const top=work.reduce((a,s)=>(+s.w||0)>(+a.w||0)||((+s.w||0)===(+a.w||0)&&+s.r>+a.r)?s:a,work[0]);
- const hitTop=repMax>0&&work.every(s=>+s.r>=repMax&&(effort(s)==null||effort(s)>=tr-.5));
- const tooHard=work.some(s=>effort(s)!=null&&effort(s)<tr-1.5)&&+top.r<repMin;
- const step=stepFor(x);const w=+top.w||0;const kind=x.kind||'w';
+ const hitTop=allSets&&repMax>0&&work.every(s=>+s.r>=repMax&&(effort(s)==null||effort(s)>=tr-.5));
+ const eTop=effort(top)!=null?effort(top):Math.min(...work.map(s=>effort(s)??99));
+ const tooHard=+top.r<repMin&&eTop<tr-1.5;
+ const step=stepFor(x);const w=+top.w||0;const kind=x.kind||'w';const r2=v=>Math.round(v*100)/100;
  if(kind==='w'){
-  if(hitTop)return{w:Math.round((w+step)*100)/100,inc:true,why:`You hit ${repMax} reps on every set last time, so add ${step} kg.`};
-  if(tooHard)return{w:Math.max(0,Math.round(w*.95/step)*step),inc:false,why:`Last time was harder than planned, so ease off a little.`};
+  const ws=work.map(s=>+s.w||0);
+  if(Math.max(...ws)-Math.min(...ws)>1e-9){
+   const so=[...ws].sort((p,q)=>p-q);const mid=so[Math.floor((so.length-1)/2)];
+   let r=Math.max(...work.filter(s=>(+s.w||0)===mid).map(s=>+s.r||0));if(repMin)r=Math.max(repMin,Math.min(repMax,r));
+   return{w:mid,inc:false,mixed:true,r,why:`Last time your sets were at ${[...new Set(ws)].map(nf).join(', ')} kg. Use ${nf(mid)} kg for every set and aim for ${r} reps${repMax&&r<repMax?`, building up to ${repMax}`:''}.`}}
+  if(hitTop)return{w:r2(w+step),inc:true,r:repMin||'',why:`You hit ${repMax} reps on all ${planned} sets last time, so add ${nf(step)} kg and start again at ${repMin||repMax} reps.`};
+  if(tooHard)return{w:Math.max(0,Math.min(r2(Math.round(w*.95/step)*step),r2(w-step))),inc:false,why:`Last time was harder than planned, so ease off a little.`};
+  if(!allSets)return{w,inc:false,why:`You did ${work.length} of ${planned} sets last time, so keep ${nf(w)} kg and aim to do them all.`};
   return{w,inc:false,why:repMax?`Same weight, aim for more reps toward ${repMax}.`:'Same weight as last time.'};
  }
- if(kind==='time')return{w:w||'',inc:hitTop,why:hitTop?'You held the top of the range on every set, so add 5 to 10 seconds or some weight.':'Aim to hold a few seconds longer.'};
+ if(kind==='time'){const best=Math.max(...work.map(s=>+s.r||0));
+  return hitTop?{w:w||'',inc:true,r:best+5,why:`You held the top of the range on every set, so aim for ${best+5} seconds, or add some weight.`}:{w:w||'',inc:false,why:'Aim to hold a few seconds longer.'}}
  return{w:w||'',inc:hitTop,why:hitTop?`You hit ${repMax} reps on every set, so add a little weight or a harder variation.`:'Aim for one more rep per set.'};
 }
 function lastText(L,kind){
@@ -584,7 +616,7 @@ function mkEntry(exId,it){
  e.sugg=sg;
  for(let i=0;i<t.sets;i++){
   e.sets.push({w:sg&&sg.w!==''?sg.w:(lw[i]?lw[i].w:''),r:'',rpe:'',rir:'',rest:e.rest,done:false,warm:false});
-  e.ph.push(sg&&sg.inc?(t.repMin||t.repMax||''):(lw[i]&&lw[i].r!==''?lw[i].r:(t.repMax||t.repMin||'')));
+  e.ph.push(sg&&sg.r!=null&&sg.r!==''?sg.r:sg&&sg.inc?(t.repMin||t.repMax||''):(lw[i]&&lw[i].r!==''?lw[i].r:(t.repMax||t.repMin||'')));
  }
  return e;
 }
@@ -736,7 +768,8 @@ function dfHTML(){const f=dfData();if(!f.moves.length&&!f.unclear.length)return 
 function dfUndo(id){const f=dfData();const m=f.moves.find(q=>q.id===id);const s=S.sessions[id];if(!m||!s)return;s.date=m.from;s.start=m.s0;const e0=dfOrig(m,s);if(e0!==undefined)s.end=e0;s.sum=summarize(s);saveSess(s);m.undone=true;if(!f.keep.includes(id))f.keep.push(id);S.prog.dateFix=f}
 /* ---------- views ---------- */
 function go(v){if(location.hash!=='#'+v)location.hash=v;else{S.view=v;render()}}
-function render(){
+function render(){try{render0()}catch(err){console.error(err);rescue(err)}}
+function render0(){
  needRender=false;applyTheme();prCache={};
  document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===S.view));
  const m=$('#main');
@@ -755,6 +788,10 @@ function cardify(m){let cur=null;
   cur.appendChild(el)}
  for(const sec of m.querySelectorAll(':scope>.sec')){const c=sec.children;if(c.length===2&&c[0].tagName==='H3'&&c[1].classList.contains('card')){const card=c[1];card.insertBefore(c[0],card.firstChild);card.classList.add('sec');sec.replaceWith(card)}}}
 /* train */
+/* backup reminder: data lives on this phone only, so after 14 days without a JSON export Train asks for one */
+function bkHTML(){if(conn==='cloud'||conn==='saving')return '';let last=0,snz=0;try{last=+localStorage.getItem('atlas.lastBackup')||0;snz=+localStorage.getItem('atlas.bkSnooze')||0}catch(e){}
+ const n=Date.now();if(n-last<14*864e5||n<snz)return '';const days=last?Math.floor((n-last)/864e5):0;
+ return `<div class="card gap" style="margin-bottom:12px"><p><b>Back up your training</b></p><p class="mut">${last?`Your last backup was ${days} days ago.`:'You haven’t exported a backup yet.'} Atlas keeps your data only on this phone, so a backup in Files or iCloud Drive keeps it safe.</p><div class="hrow"><button class="btn sm pri" data-a="exjson">Export backup</button><button class="btn sm ghost" data-a="bksnooze">Later</button></div></div>`}
 function vTrain(){
  if(S.cur)return vLog();
  let h='';
@@ -766,7 +803,7 @@ function vTrain(){
  h+=`<div class="toprow"><div><small>${esc(fdate(td))}</small><h1>${today.length?'Today':doneT.length?'Done for today':'Start a workout'}</h1></div>${R.length?'<button class="btn sm" data-a="myweek">My week</button>':''}</div>`;
  if(doneT.length)h+=`<div class="card" style="margin-bottom:12px">${doneT.map(r=>{const s=startedToday(r);return `<p><span style="color:var(--ok)">✓</span> <b>${esc(r.name)}</b> <span class="mut">done today${s.end?' · '+esc(hm(gymMs(s))):''}</span></p>`}).join('')}</div>`;
  if(!R.length)h+=`<div class="card gap"><p>You don't have any workouts yet. Build your own, or start from a template you can change.</p><button class="btn pri wide" data-a="newroutine">Create a workout</button><button class="btn wide" data-a="gotpl">Start from a template</button></div>`;
- if(done().length)h+=recHTML();
+ if(done().length)h+=bkHTML()+recHTML();
  for(const r of today)h+=rCard(r,true);
  const rest=R.filter(r=>!sched.includes(r));
  if(rest.length)h+=`<h3>${today.length||doneT.length?'Other workouts':'Your workouts'}</h3><div class="list">${rest.map(r=>rCard(r,false)).join('')}</div>`;
@@ -807,8 +844,8 @@ function sugHTML(e){
  const t=e.target;const rr=t.repMin!==''&&t.repMax!==''&&t.repMin!==t.repMax?`${t.repMin}–${t.repMax}`:(t.repMax||t.repMin||'');
  const unit=e.kind==='time'?' s':' reps';
  let a='';const g=e.sugg;
- if(g&&e.kind==='w')a=`<div class="sg">Suggested <b>${esc(nf(g.w))} kg</b>${rr?' × '+esc(rr):''}${t.rir!==''?' · RIR '+esc(t.rir):''}</div><div class="why">${esc(g.why)}</div>`;
- else if(g)a=`<div class="sg">Suggested <b>${esc(rr+unit)}</b>${g.w?' · +'+esc(nf(g.w))+' kg':''}</div><div class="why">${esc(g.why)}</div>`;
+ if(g&&e.kind==='w')a=`<div class="sg">Suggested <b>${esc(nf(g.w))} kg</b>${g.mixed?' × '+esc(g.r):rr?' × '+esc(rr):''}${t.rir!==''?' · RIR '+esc(t.rir):''}</div><div class="why">${esc(g.why)}</div>`;
+ else if(g)a=`<div class="sg">Suggested <b>${esc((e.kind==='time'&&g.r?g.r:rr)+unit)}</b>${g.w?' · +'+esc(nf(g.w))+' kg':''}</div><div class="why">${esc(g.why)}</div>`;
  else a=`<div class="sg">Target <b>${esc(t.sets)} × ${esc(rr||'?')}${e.kind==='time'?' s':''}</b>${t.rir!==''?' · RIR '+esc(t.rir):''}</div><div class="why">${e.kind==='w'?`First time logged: pick a weight you could lift for ${esc(t.repMax||'the top of the range')} reps with about ${esc(t.rir===''?2:t.rir)} reps left.`:'First time logged.'}</div>`;
  const L=lastEntry(e.exId,null,S.cur.id);const lt=lastText(L,e.kind);
  return a+(lt?`<div class="why">${esc(lt)}</div>`:'');
@@ -979,14 +1016,19 @@ function vHistory(){
 /* training calendar: a dot per finished workout, and a streak of weeks that hit the plan */
 const calCol=n=>/upper/i.test(n||'')?'var(--ac)':/lower/i.test(n||'')?'var(--ok)':'#8a8a8a';
 const planDays=()=>Math.max(1,new Set(S.prog.routines.flatMap(r=>r.days||[])).size);
+/* M5: planned days a logged injury or break excuses don't count against a week; a fully excused week is skipped, neither counted nor breaking the streak */
+function weekNeed(k){const plan=planDays();if(!pauses().length)return plan;const mon=pymd(k);const days=new Map();
+ for(const r of S.prog.routines)for(const d of r.days||[]){const x=new Date(mon);x.setDate(x.getDate()+((d+6)%7));const dy=ymd(x);days.set(dy,days.get(dy)||!planExcuse(r,dy))}
+ if(!days.size)return plan;return Math.min(plan,[...days.values()].filter(Boolean).length)}
 function streakInfo(){
  const plan=planDays();const cnt={};for(const s of done()){const k=ymd(wkStart(pymd(s.date)));cnt[k]=(cnt[k]||0)+1}
- const now=wkStart(new Date());const nowK=ymd(now);let cur=0;const w=new Date(now);
- if((cnt[nowK]||0)>=plan)cur++;
- for(;;){w.setDate(w.getDate()-7);if((cnt[ymd(w)]||0)>=plan)cur++;else break}
- const ks=Object.keys(cnt).sort();let best=0,run=0;
- if(ks.length){const x=pymd(ks[0]);while(x<=now){if((cnt[ymd(x)]||0)>=plan){run++;best=Math.max(best,run)}else if(ymd(x)!==nowK)run=0;x.setDate(x.getDate()+7)}}
- return{plan,cur,best,week:cnt[nowK]||0};
+ const now=wkStart(new Date());const nowK=ymd(now);let cur=0;const w=new Date(now);const first=Object.keys(cnt).sort()[0];
+ const NC={};const need=k=>NC[k]??(NC[k]=weekNeed(k));const hit=k=>need(k)>0&&(cnt[k]||0)>=need(k);
+ if(hit(nowK))cur++;
+ if(first)for(;;){w.setDate(w.getDate()-7);const k=ymd(w);if(k<first)break;if(hit(k))cur++;else if(need(k)===0)continue;else break}
+ let best=0,run=0;
+ if(first){const x=pymd(first);while(x<=now){const k=ymd(x);if(hit(k)){run++;best=Math.max(best,run)}else if(need(k)>0&&k!==nowK)run=0;x.setDate(x.getDate()+7)}}
+ return{plan,need:need(nowK),cur,best,week:cnt[nowK]||0};
 }
 function calHTML(){
  const t=new Date();const m=new Date(t.getFullYear(),t.getMonth()+(S.calM||0),1);const y=m.getFullYear(),mo=m.getMonth();
@@ -1000,8 +1042,8 @@ function calHTML(){
  return `<div class="card" style="margin-bottom:6px"><div class="hrow"><button class="btn sm ghost" data-a="cal-" aria-label="Previous month">‹</button><b>${esc(['January','February','March','April','May','June','July','August','September','October','November','December'][mo]+' '+y)}</b><button class="btn sm ghost" data-a="cal+" ${(S.calM||0)>=0?'disabled':''} aria-label="Next month">›</button></div>
  <div class="cal">${g}</div>
  <div class="leg" style="margin-top:10px"><span><i style="background:var(--ac);width:8px;height:8px;border-radius:50%"></i>Upper</span><span><i style="background:var(--ok);width:8px;height:8px;border-radius:50%"></i>Lower</span>${other?'<span><i style="background:#8a8a8a;width:8px;height:8px;border-radius:50%"></i>Other</span>':''}<span style="margin-left:auto">${n} workout${n===1?'':'s'}</span></div>
- <div class="kv" style="margin-top:14px"><div><b>${K.cur} wk</b><span>current streak</span></div><div><b>${K.week} of ${K.plan}</b><span>this week</span></div><div><b>${K.best} wk</b><span>best streak</span></div></div>
- <p class="mut" style="margin-top:8px">The streak counts weeks in a row with at least ${K.plan} finished workout${K.plan===1?'':'s'}, one for each scheduled day. This week joins it once you reach ${K.plan}. Tap a day to open that workout.</p></div>`;
+ <div class="kv" style="margin-top:14px"><div><b>${K.cur} wk</b><span>current streak</span></div><div><b>${K.need?`${K.week} of ${K.need}`:'Excused'}</b><span>this week</span></div><div><b>${K.best} wk</b><span>best streak</span></div></div>
+ <p class="mut" style="margin-top:8px">The streak counts weeks in a row with at least ${K.plan} finished workout${K.plan===1?'':'s'}, one for each scheduled day. Days excused by an injury or break you logged in More are not needed, and a week that is fully excused is skipped. ${K.need?`This week joins it once you reach ${K.need}.`:''} Tap a day to open that workout.</p></div>`;
 }
 /* progress */
 function weekData(off){
@@ -1197,7 +1239,9 @@ function repHTML(exId,kind){if(kind!=='w')return '';const{b,lo}=repBest(exId);co
 /* ---------- compared with last time ---------- */
 function cmpLast(e,s){
  if(e.kind==='cardio')return null;const cur=e.sets.filter(x=>isWork(e,x));if(!cur.length)return null;
- const L=lastEntry(e.exId,s.start,s.id);if(!L)return null;const prev=L.e.sets.filter(x=>x.done&&!x.warm);if(!prev.length)return null;
+ const L=lastEntry(e.exId,s.start,s.id);if(!L)return null;let prev=L.e.sets.filter(x=>x.done&&!x.warm);if(!prev.length)return null;
+ /* while logging, each set is compared with the same set last time, not with the whole last workout */
+ if(s.status==='active'&&!s.edit){const idx=[];e.sets.filter(x=>!x.warm).forEach((x,i)=>{if(x.done)idx.push(i)});const p2=idx.map(i=>prev[i]).filter(Boolean);if(p2.length)prev=p2}
  let a,b,u,lab;
  if(e.kind==='w'||(e.kind==='bw'&&cur.some(x=>+x.w>0))){a=Math.max(...cur.map(x=>sE1(x,e)));b=Math.max(0,...prev.map(x=>sE1(x,e)));u=' kg';lab='est. 1RM'}
  else{a=Math.max(...cur.map(x=>+x.r||0));b=Math.max(0,...prev.map(x=>+x.r||0));u=e.kind==='time'?' s':' reps';lab=e.kind==='time'?'longest hold':'best set'}
@@ -1792,7 +1836,7 @@ function mileData(upTo){const ss=done().filter(s=>!upTo||s.start<=upTo.start);co
  const recDates={};for(const r of allRecords())if(!upTo||r.d<=upTo.date)recDates[r.sid]=(recDates[r.sid]||0)+1;
  for(const s of ss){cur.w++;const r=sessStats(s);cur.v+=r.vol;cur.h+=trainInfo(s).ms/36e5;cur.r+=recDates[s.id]||0;
   const k=ymd(wkStart(pymd(s.date)));wk[k]=(wk[k]||0)+1;
-  if(wk[k]===plan){const prev=new Date(pymd(k));prev.setDate(prev.getDate()-7);run=(lastWk===ymd(prev))?run+1:1;lastWk=k;cur.s=Math.max(cur.s,run)}
+  const nd=weekNeed(k);if(nd>0&&wk[k]===nd){const p=new Date(pymd(k));do p.setDate(p.getDate()-7);while(lastWk&&ymd(p)>lastWk&&weekNeed(ymd(p))===0);run=(lastWk===ymd(p))?run+1:1;lastWk=k;cur.s=Math.max(cur.s,run)}
   for(const[m]of MIL)hit(m,s.date)}
  const lifts={};for(const s of ss)for(const e of s.entries||[]){if(e.kind!=='w')continue;const{h}=bestOf(e);const t=Math.floor(h/20)*20;if(t>=60&&(!lifts[e.name]||t>lifts[e.name].t))lifts[e.name]={t,d:s.date}}
  return{got,cur,lifts}}
@@ -1839,6 +1883,7 @@ function vMore(){
  <h3>Form check</h3><div class="card gap"><p class="mut">Film a set and Atlas tracks your body on this phone to count reps and check depth, back angle, lockout and tempo. The video is never uploaded. In a workout, it’s also in each exercise’s ⋯ menu.</p><button class="btn wide" data-a="formcheck">Check a lift’s form</button></div>
  ${injHTML()}
  <h3>Settings</h3><div class="card gap">${themeHTML()}<div class="f2"><label class="field">Default rest, seconds<input data-st="rest" inputmode="numeric" value="${esc(nf(s.rest))}"></label><label class="field">Sound when rest ends<select data-st="sound"><option value="1" ${s.sound?'selected':''}>On</option><option value="0" ${s.sound?'':'selected'}>Off</option></select></label></div>
+ <div class="f2"><label class="field">Start rest when I tick a set<select data-st="autoRest"><option value="1" ${s.autoRest?'selected':''}>On</option><option value="0" ${s.autoRest?'':'selected'}>Off</option></select></label><span></span></div>
  <div class="restc"><button class="btn sm" data-a="testsnd">Play test sound</button></div><p class="mut">Atlas beeps when a rest timer ends, and keeps the screen on while it counts down. If your iPhone is on silent, the beep is muted. If the phone locks, it can't beep, and you'll see how long ago rest ended when you open Atlas.</p>
  <div class="f2"><label class="field">Time per set, seconds<input data-st="setSec" inputmode="numeric" value="${esc(nf(s.setSec))}"></label><span></span></div><p class="mut">Training time counts this much for each set you tick, plus the rest set on it. Each set's rest starts at its exercise's rest from the workout, or the default above, and you can change it with − and + under the set.</p>
  <div class="f2"><label class="field">Weight step, bars and machines (kg)<input data-st="stepBar" inputmode="decimal" value="${esc(nf(s.stepBar))}"></label><label class="field">Weight step, dumbbells (kg)<input data-st="stepDb" inputmode="decimal" value="${esc(nf(s.stepDb))}"></label></div><p class="mut">Suggested weights go up by these steps when you hit the top of your rep range.</p>
@@ -2077,7 +2122,7 @@ main.addEventListener('input',ev=>{
  }
  if(t.dataset.if){const r=curR();const it=t.closest('.it');if(!r||!it)return;const item=r.items[+it.dataset.i];if(!item)return;item[t.dataset.if]=num(t.value);saveRSoon();return}
  if(t.dataset.rf){const r=curR();if(!r)return;r[t.dataset.rf]=t.value;saveRSoon();return}
- if(t.dataset.st){const k=t.dataset.st;const v=k==='sound'?t.value==='1':k==='barMode'?t.value:num(t.value);if(k!=='sound'&&k!=='barMode'&&(v===''||v<=0))return;st()[k]=v;saveProgSoon();return}
+ if(t.dataset.st){const k=t.dataset.st;const v=k==='sound'||k==='autoRest'?t.value==='1':k==='barMode'?t.value:num(t.value);if(k!=='sound'&&k!=='autoRest'&&k!=='barMode'&&(v===''||v<=0))return;st()[k]=v;saveProgSoon();return}
 });
 main.addEventListener('change',ev=>{const t=ev.target;if(t.dataset.a==='pex'){S.progEx=t.value;render()}if(t.dataset.a==='pha'||t.dataset.a==='phb'){S[t.dataset.a==='pha'?'phA':'phB']=t.value;const a=$('#main [data-a="pha"]'),b=$('#main [data-a="phb"]');if(a)S.phA=a.value;if(b)S.phB=b.value;photoFill()}if(t.id==='phv')S.phView=t.value;if(t.dataset.st==='sound'){st().sound=t.value==='1';saveProg()}});
 const curR=()=>S.editR==='draft'?S.draft:S.prog.routines.find(x=>x.id===S.editR);
@@ -2097,31 +2142,102 @@ function exportData(kind){
   for(const s of all)for(const e of s.entries)e.sets.forEach((x,i)=>{if(!x.done)return;rows.push([s.date,s.name,e.name,e.muscle,e.equip,i+1,x.warm?'yes':'',x.w,x.r,x.rpe,x.rir,e.kind==='w'&&!x.warm?Math.round(sE1(x,e)*10)/10||'':'',x.min,x.km,x.hr,e.note])});
   for(const b of S.body.entries)rows.push([b.d,'body weight','','','','','',b.kg,'','','','','','','','']);
   name=`gym-training-sets-${ymd(new Date())}.csv`;data=rows.map(r=>r.map(q).join(',')).join('\n')}
- const out=$('#expout');
- const showCopy=()=>{out.innerHTML=`<p class="mut" style="margin-top:6px">Copy this and keep it somewhere safe.</p><textarea rows="5" readonly id="exptxt"></textarea><button class="btn wide" data-a="copyexp">Copy</button>`;$('#exptxt').value=data};
+ const stamp=()=>{try{localStorage.setItem('atlas.lastBackup',String(Date.now()))}catch(e){}if(S.view==='train'&&!S.cur&&$('#main [data-a="bksnooze"]'))render()};
+ const showCopy=()=>{let out=$('#expout');if(!out){S.view='more';render();out=$('#expout')}if(kind==='json')stamp();out.innerHTML=`<p class="mut" style="margin-top:6px">Copy this and keep it somewhere safe.</p><textarea rows="5" readonly id="exptxt"></textarea><button class="btn wide" data-a="copyexp">Copy</button>`;$('#exptxt').value=data};
  const type=kind==='json'?'application/json':'text/csv';
  try{const f=new File([data],name,{type});
-  if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).then(()=>{try{localStorage.setItem('atlas.lastBackup',String(Date.now()))}catch(e){}}).catch(e=>{if(e&&e.name==='AbortError')return;showCopy()});return}
-  const u=URL.createObjectURL(f);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Export saved');return}catch(e){}
+  if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).then(()=>{if(kind==='json')stamp()}).catch(e=>{if(e&&e.name==='AbortError')return;showCopy()});return}
+  const u=URL.createObjectURL(f);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);if(kind==='json')stamp();toast('Export saved');return}catch(e){}
  showCopy();
 }
+/* M6: the whole file is checked before anything is saved; a bad file changes nothing */
+function checkImport(d){
+ const bad=m=>({err:m});const obj=v=>v&&typeof v==='object'&&!Array.isArray(v);const day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
+ if(!obj(d))return bad('It is not an Atlas export.');
+ if(d.sessions!=null&&!Array.isArray(d.sessions))return bad('Its list of sessions is damaged.');
+ const ss=d.sessions||[];
+ for(let i=0;i<ss.length;i++){const s=ss[i];const w=`Session ${i+1}${obj(s)&&day(s.date)?` (${s.date})`:''}`;
+  if(!obj(s)||typeof s.id!=='string'||!s.id)return bad(`${w} has no ID.`);
+  if(!day(s.date)||!isFinite(+s.start)||!+s.start)return bad(`${w} has no valid date or start time.`);
+  if(!Array.isArray(s.entries))return bad(`${w} has no list of exercises.`);
+  for(const e of s.entries){if(!obj(e))return bad(`${w} has a damaged exercise.`);
+   if(!Array.isArray(e.sets))return bad(`${w} has an exercise${typeof e.name==='string'?` (${e.name})`:''} with no list of sets.`);
+   if(e.sets.some(x=>!obj(x)))return bad(`${w} has a damaged set${typeof e.name==='string'?` in ${e.name}`:''}.`)}}
+ const p=d.program;
+ if(p!=null){if(!obj(p))return bad('Its workouts and settings are damaged.');
+  if(p.routines!=null&&!Array.isArray(p.routines))return bad('Its list of workouts is damaged.');
+  for(const r of p.routines||[]){if(!obj(r)||typeof r.id!=='string'||!r.id||!Array.isArray(r.items))return bad(`A workout${obj(r)&&typeof r.name==='string'?` (${r.name})`:''} is damaged.`);
+   if(r.days!=null&&!Array.isArray(r.days))return bad(`The workout ${r.name||''} has damaged days.`);
+   if(r.items.some(it=>!obj(it)||typeof it.exId!=='string'))return bad(`The workout ${r.name||''} has a damaged exercise.`)}
+  if(p.custom!=null&&!obj(p.custom))return bad('Its custom exercises are damaged.');
+  if(p.settings!=null&&!obj(p.settings))return bad('Its settings are damaged.');
+  if(p.pauses!=null&&(!Array.isArray(p.pauses)||p.pauses.some(x=>!obj(x)||!day(x.from))))return bad('Its injuries and breaks are damaged.');
+  if(p.meas!=null&&(!Array.isArray(p.meas)||p.meas.some(x=>!obj(x)||!day(x.d))))return bad('Its body measurements are damaged.');
+  if(p.dateFix!=null&&!obj(p.dateFix))return bad('Its record of moved workout dates is damaged.')}
+ const b=d.body;
+ if(b!=null&&(!obj(b)||(b.entries!=null&&(!Array.isArray(b.entries)||b.entries.some(x=>!obj(x))))))return bad('Its body weight list is damaged.');
+ if(!ss.length&&!(p&&Array.isArray(p.routines)))return bad('It has no sessions or workouts.');
+ return{ss,p,b}}
+function pushMany(keys){if(!db){keys.forEach(k=>pend.add(k));lsSave();return}keys.forEach(push)}
+/* H1: "Replace everything" restores the whole file; "Merge" adds it to what is here and asks about workouts that are in both */
 function importData(txt){
- let d;try{d=JSON.parse(txt)}catch(e){toast('That file is not a valid export');return}
- const ss=Array.isArray(d.sessions)?d.sessions.filter(s=>s&&s.id&&Array.isArray(s.entries)):[];const rs=d.program&&Array.isArray(d.program.routines)?d.program.routines:null;
- if(!ss.length&&!rs){toast('No sessions or workouts found in that file');return}
- ask(`Import ${ss.length} session${ss.length===1?'':'s'}${rs?` and ${rs.length} workouts`:''}?`,'Import',()=>{
-  for(const s of ss){S.sessions[s.id]=clone(s);saveSess(S.sessions[s.id])}
-  if(rs){const p=normProg(clone(d.program));const have=new Set(S.prog.routines.map(r=>r.id));S.prog.routines.push(...p.routines.filter(r=>!have.has(r.id)));Object.assign(S.prog.custom,p.custom);saveProg()}
-   if(d.program&&Array.isArray(d.program.meas)){const m=new Map((S.prog.meas||[]).map(x=>[x.d,x]));for(const x of d.program.meas)if(x&&x.d)m.set(x.d,x);S.prog.meas=[...m.values()];saveProg()}
-  if(d.body&&Array.isArray(d.body.entries)){const m=new Map(S.body.entries.map(x=>[x.d,x]));for(const x of d.body.entries)if(x&&x.d&&+x.kg)m.set(x.d,{d:x.d,kg:+x.kg});S.body.entries=[...m.values()];saveBody()}
-  render();toast('Import done');
- },{sub:'Sessions with the same ID are replaced. Workouts are added next to yours.'});
+ let d;try{d=JSON.parse(txt)}catch(e){ask('Atlas can’t read this file.','OK',()=>{},{one:true,sub:'It is not a valid JSON export. Nothing was changed.'});return}
+ const C=checkImport(d);
+ if(C.err){ask('Atlas can’t use this file.','OK',()=>{},{one:true,sub:C.err+' Nothing was changed.'});return}
+ const nS=C.ss.length,nR=C.p&&Array.isArray(C.p.routines)?C.p.routines.length:0;
+ const what=[nS?`${nS} session${nS===1?'':'s'}`:'',nR?`${nR} workout${nR===1?'':'s'}`:''].filter(Boolean).join(' and ');
+ ask(`Import ${what}?`,'Replace everything on this phone',()=>impReplaceAsk(d,C),{danger:true,mid:{label:'Merge with what’s here',cb:()=>impMerge(d,C)},
+  sub:'Replace restores the whole file: workouts, settings, injuries and breaks, body weight, measurements and sessions. Merge keeps what is here, adds the file, and asks about workouts that are in both.'});
 }
+function impReplaceAsk(d,C){
+ const mine=done().length,mr=S.prog.routines.length;
+ ask('Replace everything on this phone?','Replace',()=>impReplace(d,C),{danger:true,mid:{label:'Export a backup first',cb:()=>exportData('json')},
+  sub:`Your ${mine} session${mine===1?'':'s'}, ${mr} workout${mr===1?'':'s'}, settings and body data on this phone are deleted and the file’s take their place. This can’t be undone.${S.cur&&!S.cur.edit?' The workout you have open stays.':''} Progress photos stay on this phone.`});
+}
+function impReplace(d,C){
+ const n=Date.now();const live=S.cur&&!S.cur.edit&&S.cur.status==='active'?S.cur:null;
+ if(S.cur&&S.cur.edit){S.cur=null;dropDraft()}
+ clearTimeout(tProg);tProg=0;clearTimeout(tCur);tCur=0;
+ if(C.p){S.prog=normProg(clone(C.p));S.prog.updatedAt=n}
+ if(C.b){S.body={entries:(C.b.entries||[]).filter(x=>x&&x.d&&+x.kg).map(x=>({d:x.d,kg:+x.kg})),updatedAt:n}}
+ const gone=Object.keys(S.sessions).filter(id=>!(live&&live.id===id));const keep=live?{[live.id]:live}:{};
+ const next=Object.assign({},keep);for(const s of C.ss){if(live&&s.id===live.id)continue;const c=clone(s);c.updatedAt=n;delete c.edit;next[c.id]=c}
+ S.sessions=next;
+ const keys=['prog','body',...new Set([...gone,...C.ss.map(s=>s.id)].filter(id=>!(live&&live.id===id)).map(id=>'s:'+id))];
+ pushMany(keys);S.view='train';S.hist=null;render();toast('Everything was restored from the file');
+}
+function impMerge(d,C){
+ const rs=C.p&&Array.isArray(C.p.routines)?C.p.routines:[];const mine=new Map(S.prog.routines.map(r=>[r.id,r]));
+ const sig=r=>JSON.stringify({n:r.name,d:r.days||[],t:r.note||'',i:r.items});
+ const both=rs.filter(r=>mine.has(r.id)&&sig(mine.get(r.id))!==sig(r));
+ const run=useFile=>{
+  const p=C.p?normProg(clone(C.p)):null;
+  if(p){for(const r of p.routines){const i=S.prog.routines.findIndex(x=>x.id===r.id);if(i<0)S.prog.routines.push(r);else if(useFile)S.prog.routines[i]=r}
+   for(const[k,v]of Object.entries(p.custom))if(useFile||!S.prog.custom[k])S.prog.custom[k]=v;
+   if(Array.isArray(C.p.pauses)){const have=new Set(pauses().map(x=>x.id));S.prog.pauses=[...pauses(),...C.p.pauses.filter(x=>!x.id||!have.has(x.id)).map(clone)]}
+   if(Array.isArray(C.p.meas)){const m=new Map((S.prog.meas||[]).map(x=>[x.d,x]));for(const x of C.p.meas)m.set(x.d,clone(x));S.prog.meas=[...m.values()]}
+   saveProg()}
+  if(C.b&&Array.isArray(C.b.entries)){const m=new Map(S.body.entries.map(x=>[x.d,x]));for(const x of C.b.entries)if(x&&x.d&&+x.kg)m.set(x.d,{d:x.d,kg:+x.kg});S.body.entries=[...m.values()];S.body.updatedAt=Date.now()}
+  const n=Date.now();const ids=[];for(const s of C.ss){if(S.cur&&S.cur.id===s.id)continue;const c=clone(s);c.updatedAt=n;delete c.edit;S.sessions[c.id]=c;ids.push('s:'+c.id)}
+  pushMany(['body',...ids]);render();toast('Import done');
+ };
+ if(!both.length){run(false);return}
+ ask(`${both.length} workout${both.length===1?' is':'s are'} on this phone and in the file, with changes: ${both.map(r=>r.name).join(', ')}.`,'Use the file’s',()=>run(true),{mid:{label:'Keep mine',cb:()=>run(false)},cancel:'Cancel import',sub:'Other workouts from the file are added either way. Sessions with the same ID are replaced by the file’s.'});
+}
+/* M6: if a page can't be drawn, a recovery screen lets the data be exported */
+function rescue(err){
+ const m=$('#main');if(!m)return;
+ m.innerHTML=`<div class="card gap"><h2>Atlas couldn’t draw this page</h2><p class="mut">Your data is still on this phone. Export it now to keep it safe, then try another tab or reload.</p><p class="dim" style="font-size:12px">${esc(String(err&&err.message||err))}</p><button class="btn wide pri" data-rescue="exp">Export everything (JSON)</button><button class="btn wide" data-rescue="train">Open Train</button><button class="btn wide" data-rescue="reload">Reload</button><div id="expout"></div></div>`}
+$('#main').addEventListener('click',ev=>{const b=ev.target.closest('[data-rescue]');if(!b)return;ev.stopPropagation();const k=b.dataset.rescue;
+ if(k==='reload'){location.reload();return}
+ if(k==='train'){S.cur=S.cur&&S.cur.status==='active'?S.cur:null;S.hist=null;S.summary=null;go('train');return}
+ try{exportData('json')}catch(e){const raw=localStorage.getItem(LS)||'';const out=$('#expout');if(out){out.innerHTML=`<p class="mut" style="margin-top:6px">Copy this and keep it somewhere safe.</p><textarea rows="5" readonly id="exptxt"></textarea>`;$('#exptxt').value=raw}}},true);
+addEventListener('error',ev=>{const m=$('#main');if(m&&/Loading your training/.test(m.textContent))rescue(ev.error||ev.message)});
 $('#phfile').addEventListener('change',ev=>{const f=ev.target.files&&ev.target.files[0];if(f)addPhoto(f);ev.target.value=''});
 $('#impfile').addEventListener('change',ev=>{const f=ev.target.files&&ev.target.files[0];if(!f)return;f.text().then(importData);ev.target.value=''});
 function finish(){
  const s=S.cur;
- if(s.edit){clearTimeout(tCur);s.edit=false;s.sum=summarize(s);S.cur=null;saveSess(s);S.hist=s.id;toast('Session updated');go('history');return}
+ if(s.edit){clearTimeout(tCur);tCur=0;s.edit=false;s.sum=summarize(s);S.cur=null;saveSess(s);dropDraft();S.hist=s.id;toast('Session updated');go('history');return}
  if(s.status==='done'||s.end){clearTimeout(tCur);S.cur=null;lsSave();S.summary=s.id;render();return}
  const open=s.entries.reduce((a,e)=>a+e.sets.filter(x=>!x.done).length,0);const any=s.entries.some(e=>e.sets.some(x=>x.done));
  const doIt=()=>{if(S.cur!==s)return;stopRest(false);clearTimeout(tCur);s.end=Date.now();s.status='done';delete s.restRun;fixDate(s);s.entries=s.entries.map(e=>Object.assign(e,{sets:e.sets.filter(x=>x.done)})).filter(e=>e.sets.length);s.sum=summarize(s);S.cur=null;S.menu=null;saveSess(s);S.summary=s.id;scTop();render()};
@@ -2180,7 +2296,7 @@ main.addEventListener('click',ev=>{
  /* logger */
  case 'finish':finish();return;
  case 'discard':ask('Discard this session?','Discard',()=>{stopRest(false);const sid=s.id;S.cur=null;delSess(sid);render()},{danger:true,sub:'Its sets will not be saved.'});return;
- case 'canceledit':{const sid=s.id;clearTimeout(tCur);S.cur=null;if(S.backup&&S.backup.id===sid){S.sessions[sid]=S.backup;saveSess(S.backup)}S.backup=null;S.hist=sid;go('history');return}
+ case 'canceledit':{const sid=s.id;clearTimeout(tCur);tCur=0;S.cur=null;dropDraft();S.hist=sid;go('history');return}
  case 'addex':openPicker('session',ids=>{ids.forEach(x=>s.entries.push(mkEntry(x,newItem(x))));saveCurSoon();render();setTimeout(()=>$('#sc').scrollTop=$('#sc').scrollHeight,50)},{multi:true});return;
  case 'menu':S.menu=S.menu===b.dataset.k?null:b.dataset.k;patchBlock(findE(b.dataset.k));return;
  case 'mform':{const e=findE(b.dataset.k);if(!e)return;S.menu=null;patchBlock(e);const k=fcKind(ex(e.exId)||e);if(k)fcOpen({kind:k,name:e.name,key:e.key});return}
@@ -2192,7 +2308,9 @@ main.addEventListener('click',ev=>{
   if(a==='mlink'&&E[i+1]){const g=e.group||E[i+1].group||uid();e.group=g;E[i+1].group=g}
   if(a==='munlink')e.group='';
   cleanGroups(E);S.menu=null;saveCurSoon();render();return}
- case 'addset':case 'rmset':{const e=findE(b.dataset.k);if(a==='addset'){const l=e.sets[e.sets.length-1]||{};e.sets.push({w:l.w??'',r:'',rpe:'',rir:'',rest:setRest(e,l.done!=null?l:null),done:false,warm:false});e.ph=e.ph||[];e.ph.push(l.r!==''&&l.r!=null?l.r:(e.ph[e.ph.length-1]??''))}else{let j=e.sets.length-1;for(;j>=0;j--)if(!e.sets[j].done)break;if(j<0)j=e.sets.length-1;e.sets.splice(j,1);e.ph&&e.ph.splice(j,1)}saveCurSoon();patchBlock(e);return}
+ case 'addset':case 'rmset':{const e=findE(b.dataset.k);if(a==='addset'){const l=e.sets[e.sets.length-1]||{};e.sets.push({w:l.w??'',r:'',rpe:'',rir:'',rest:setRest(e,l.done!=null?l:null),done:false,warm:false});e.ph=e.ph||[];e.ph.push(l.r!==''&&l.r!=null?l.r:(e.ph[e.ph.length-1]??''))}else{let j=e.sets.length-1;for(;j>=0;j--)if(!e.sets[j].done)break;const rm=k=>{e.sets.splice(k,1);e.ph&&e.ph.splice(k,1);saveCurNow();patchBlock(e)};
+  if(j<0){if(!e.sets.length)return;const k=e.sets.length-1;const x=e.sets[k];ask(`Remove set ${k+1} of ${e.name}?`,'Remove set',()=>rm(k),{danger:true,sub:`It is ticked${x.w!==''&&x.w!=null?` (${nf(x.w)} kg × ${nf(x.r)})`:''}, so it leaves your log.`});return}
+  rm(j);return}saveCurSoon();patchBlock(e);return}
  case 'addround':case 'rmround':{const e0=findE(b.dataset.k);const bl=blocks(s.entries).find(x=>x.includes(e0));bl.forEach(e=>{if(e.kind==='cardio')return;if(a==='addround'){const l=e.sets[e.sets.length-1]||{};e.sets.push({w:l.w??'',r:'',rpe:'',rir:'',rest:setRest(e,l.done!=null?l:null),done:false,warm:false});e.ph=e.ph||[];e.ph.push(l.r!==''&&l.r!=null?l.r:(e.ph[e.ph.length-1]??''))}else if(e.sets.length>1){e.sets.pop();e.ph&&e.ph.pop()}});saveCurSoon();patchBlock(e0);return}
  case 'addwarm':{const e=findE(b.dataset.k);if(!e||!canWarm(e))return;const w=workWeight(e);
   if(!w){const inp=$(`#main .set[data-k="${CSS.escape(e.key)}"][data-i="0"] [data-f="w"]`);inp&&inp.focus();toast('Enter your working weight first');return}
@@ -2210,8 +2328,9 @@ main.addEventListener('click',ev=>{
    }
    x.done=true;if(!s.edit){const n=Date.now();if(isStale(s,x)){s.start=n-(+st().setSec||40)*1000;s.mark=s.start;s.date=ymd(new Date(n));S.redraw=true}x.t=n;x.dur=Math.max(0,Math.min(n-(s.mark||s.start),900000));s.mark=n}
     {const rk=recKind(e,x,s);if(rk&&!s.edit&&!e.sets.some((y,j)=>j!==i&&y.done&&!y.warm&&(rk==='e1'?sE1(y,e)>=sE1(x,e):(+y.w||0)>=(+x.w||0))))toast(rk==='e1'?`New record: ${e.name}, est. 1RM ${nf(Math.round(sE1(x,e)*10)/10)} kg`:`New record: ${e.name}, heaviest set ${nf(x.w)} kg`)}
+   if(!s.edit&&st().autoRest&&e.kind!=='cardio'&&setRest(e,x)>0){const bl=blocks(s.entries).find(q=>q.includes(e));if(!bl||bl[bl.length-1]===e)startRest(e,x)}
   }else{x.done=false;delete x.dur;delete x.t}
-  saveCurSoon();if(S.redraw){S.redraw=false;render()}else patchBlock(e);return}
+  saveCurNow();if(S.redraw){S.redraw=false;render()}else patchBlock(e);return}
  case 'testsnd':beep(true);return;
  case 'srest':{const e=findE(b.dataset.k);const x=e&&e.sets[+b.dataset.i];if(!x)return;if(s.edit)return;startRest(e,x);return}
  case 'srest-':case 'srest+':{const e=findE(b.dataset.k);const x=e&&e.sets[+b.dataset.i];if(!x)return;x.rest=Math.max(0,Math.min(900,setRest(e,x)+(a==='srest+'?15:-15)));saveCurSoon();const t=b.parentElement.querySelector('[data-a="srest"]');if(t)t.textContent=restLabel(x.rest,s.edit);return}
@@ -2222,7 +2341,7 @@ main.addEventListener('click',ev=>{
  case 'cal+':if((S.calM||0)<0)S.calM++;render();return;
  case 'calday':{const x=done().filter(q=>q.date===id);if(!x.length)return;S.hist=x[x.length-1].id;render();const t=$(`#main [data-a="hist"][data-id="${CSS.escape(S.hist)}"]`);if(t&&t.scrollIntoView)t.scrollIntoView({block:'start',behavior:'smooth'});return}
  case 'dels':ask('Delete this session from your history?','Delete',()=>{delSess(id);S.hist=null;render()},{danger:true,sub:'This cannot be undone.'});return;
- case 'edits':if(S.cur){toast('Finish the session in progress first');return}{const x=S.sessions[id];S.backup=clone(x);delete S.backup.edit;x.edit=true;S.cur=x;S.summary=null;go('train');scTop()}return;
+ case 'edits':if(S.cur){toast('Finish the session in progress first');return}{const x=clone(S.sessions[id]);x.edit=true;S.cur=x;saveDraft(x);S.summary=null;go('train');scTop()}return;
  case 'again':{if(S.cur){toast('Finish the session in progress first');return}const o=S.sessions[id];const n=Date.now();const ns={id:uid(),rid:o.rid,name:o.name,date:ymd(new Date()),start:n,mark:n,end:null,status:'active',note:'',rests:[],restRun:null,entries:o.entries.map(e=>mkEntry(e.exId,{sets:e.sets.filter(x=>!x.warm).length||1,repMin:e.target?e.target.repMin:'',repMax:e.target?e.target.repMax:'',rir:e.target?e.target.rir:'',rest:e.rest,group:e.group})),updatedAt:0};S.cur=ns;saveSess(ns);go('train');scTop();return}
  /* progress */
  case 'ptab':S.ptab=id;render();scTop();return;
@@ -2257,6 +2376,7 @@ main.addEventListener('click',ev=>{
  case 'bwdel':S.body.entries=S.body.entries.filter(x=>x.d!==id);saveBody();render();return;
  /* more */
  case 'exjson':exportData('json');return;
+ case 'bksnooze':try{localStorage.setItem('atlas.bkSnooze',String(Date.now()+7*864e5))}catch(e){}render();return;
  case 'excsv':exportData('csv');return;
  case 'copyexp':{const t=$('#exptxt');navigator.clipboard.writeText(t.value).then(()=>toast('Copied'),()=>{t.select();toast('Select all and copy')});return}
  case 'imp':$('#impfile').click();return;
@@ -2794,11 +2914,28 @@ function fcDraw(i,stale,ff){const cv=$('#fccv');if(!cv||!FC||!FC.F)return;const 
   c.fillStyle='rgba(0,0,0,.55)';c.fillRect(8,8,tw+fs,fs*1.6);c.fillStyle=bad?'#e0a03a':'#fff';c.fillText(txt,8+fs/2,8+fs*1.15)}}}
 
 lsLoad();
-/* one-time load of the Upper/Lower programme (14 Dec 2026) */
-(function(){const K='atlas.prog.ul-2026-12-14';try{if(localStorage.getItem(K))return}catch(e){return}
- S.prog.routines=[{"id":"mxnognosc0swv","name":"Upper A","days":[0],"note":"Pyramid sets: reps drop each set (10/8/6, 12/10/8, 15/12/10) as weight goes up.","items":[{"exId":"x-barbell-bench-press","sets":3,"repMin":6,"repMax":10,"rir":2,"rest":150,"group":""},{"exId":"x-incline-machine-press","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-lat-pulldown","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-seated-cable-row","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-machine-shoulder-press","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-machine-lateral-raise","sets":3,"repMin":10,"repMax":15,"rir":1,"rest":60,"group":""},{"exId":"x-pec-deck","sets":3,"repMin":10,"repMax":15,"rir":1,"rest":75,"group":""},{"exId":"x-reverse-pec-deck","sets":3,"repMin":10,"repMax":15,"rir":1,"rest":60,"group":""},{"exId":"c-cablehammer01","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""},{"exId":"x-overhead-cable-triceps-extension","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""}]},{"id":"mxnpex7ji5yca","name":"Upper B","days":[4],"note":"Pyramid sets: reps drop each set (10/8/6, 12/10/8, 15/12/10) as weight goes up.","items":[{"exId":"x-barbell-bench-press","sets":3,"repMin":6,"repMax":10,"rir":2,"rest":150,"group":""},{"exId":"x-close-grip-lat-pulldown","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-incline-dumbbell-press","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-chest-supported-row-machine","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-cable-fly","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":75,"group":""},{"exId":"x-dumbbell-lateral-raise","sets":3,"repMin":10,"repMax":15,"rir":1,"rest":60,"group":""},{"exId":"x-machine-preacher-curl","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""},{"exId":"x-triceps-pushdown","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""},{"exId":"x-face-pull","sets":3,"repMin":15,"repMax":15,"rir":1,"rest":60,"group":""}]},{"id":"mxnognostoyjl","name":"Lower A","days":[2],"note":"Pyramid sets: 12/10/8, adding weight each set. Bulgarian split squat reps are per leg.","items":[{"exId":"x-v-squat","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":150,"group":""},{"exId":"x-dumbbell-romanian-deadlift","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":120,"group":""},{"exId":"x-bulgarian-split-squat","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":90,"group":""},{"exId":"x-leg-extension","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":75,"group":""},{"exId":"x-lying-leg-curl","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":75,"group":""},{"exId":"x-standing-calf-raise","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""},{"exId":"x-abdominal-crunch-machine","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""}]},{"id":"mxnognotyw3p3","name":"Lower B","days":[5],"note":"Pyramid sets: 12/10/8, adding weight each set. Walking lunge reps are per leg.","items":[{"exId":"x-leg-press","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":150,"group":""},{"exId":"x-back-extension","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":90,"group":""},{"exId":"x-walking-lunges","sets":3,"repMin":8,"repMax":12,"rir":2,"rest":90,"group":""},{"exId":"x-leg-extension","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":75,"group":""},{"exId":"x-seated-leg-curl","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":75,"group":""},{"exId":"x-seated-calf-raise","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""},{"exId":"x-hip-adduction-machine","sets":3,"repMin":8,"repMax":12,"rir":1,"rest":60,"group":""}]}];
- Object.assign(S.prog.custom,{"c-cablehammer01":{"id":"c-cablehammer01","name":"Cable Hammer Curl","muscle":"Biceps","sec":["Forearms"],"equip":"Cable","kind":"w"}});
- S.prog.updatedAt=Date.now();lsSave();push('prog');try{localStorage.setItem(K,String(Date.now()))}catch(e){}})();
+/* H1: the one-time load of the 14 Dec 2026 programme is gone; data already on a phone is untouched */
+/* one-time update of the saved workouts (1 Jan 2027): straight sets in place of pyramid notes, face pulls 12–15.
+   Changes only those fields; the old values are kept in localStorage atlas.straight.bk for Undo. */
+function straightUpdate(){const K='atlas.prog.straight-2027-01';try{if(localStorage.getItem(K))return}catch(e){return}
+ const SN='Straight sets: one weight for all working sets. Add reps until every set reaches the top of the range, then add one weight step.';
+ const bk=[];
+ for(const r of S.prog.routines){const rec={rid:r.id,name:r.name};
+  if(typeof r.note==='string'&&/^Pyramid sets/i.test(r.note)){const rest=r.note.split(/(?<=\.)\s+/).filter(x=>!/pyramid|adding weight each set|reps drop/i.test(x));rec.note=r.note;r.note=[SN,...rest].join(' ')}
+  if(r.name==='Upper B')for(const it of r.items)if(it.exId==='x-face-pull'&&+it.repMin===15&&+it.repMax===15){rec.face={repMin:it.repMin};it.repMin=12}
+  if('note' in rec||rec.face)bk.push(rec)}
+ try{localStorage.setItem(K,String(Date.now()))}catch(e){}
+ if(!bk.length)return;
+ try{localStorage.setItem('atlas.straight.bk',JSON.stringify(bk))}catch(e){}
+ saveProg();
+ const names=bk.filter(x=>'note' in x).map(x=>x.name);
+ const show=()=>{if($('#modal').innerHTML){setTimeout(show,1500);return}
+  ask('Your workouts now use straight sets.','OK',()=>{},{cancel:'Undo',onNo:straightUndo,sub:`${names.length?`The notes in ${names.join(', ')} now say to use one weight for all working sets, adding reps first and then weight. `:''}${bk.some(x=>x.face)?'Face pulls in Upper B are now 12 to 15 reps. ':''}Suggested weights follow the same rule.`})};
+ setTimeout(show,900)}
+function straightUndo(){let bk=[];try{bk=JSON.parse(localStorage.getItem('atlas.straight.bk')||'[]')}catch(e){}
+ for(const x of bk){const r=S.prog.routines.find(q=>q.id===x.rid);if(!r)continue;if('note' in x)r.note=x.note;if(x.face)for(const it of r.items)if(it.exId==='x-face-pull'&&+it.repMin===12)it.repMin=x.face.repMin}
+ saveProg();render();toast('Your workouts are back as they were')}
+straightUpdate();
 route();
 connect();
 }

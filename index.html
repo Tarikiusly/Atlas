@@ -813,9 +813,11 @@ function vTrain(){
  const wd=new Date().getDay();const R=S.prog.routines;
  /* a scheduled workout stops showing as today's once it has been started today */
  const td=ymd(new Date());const ses=Object.values(S.sessions);const startedToday=r=>ses.find(s=>s.rid===r.id&&s.date===td);
- const sched=R.filter(r=>(r.days||[]).includes(wd));const today=sched.filter(r=>!startedToday(r));const doneT=sched.filter(r=>startedToday(r));
+ const sched=R.filter(r=>(r.days||[]).includes(wd));const today=sched.filter(r=>!startedToday(r));
+ /* done today: the scheduled ones, plus every other session finished today (templates started once, unscheduled workouts, empty sessions) */
+ const doneS=[...sched.map(startedToday).filter(Boolean),...done().filter(s=>s.date===td&&!sched.some(r=>r.id===s.rid))];const doneT=doneS;
  h+=`<div class="toprow"><div><small>${esc(fdate(td))}</small><h1>${today.length?'Today':doneT.length?'Done for today':'Start a workout'}</h1></div>${R.length?'<button class="btn sm" data-a="myweek">My week</button>':''}</div>`;
- if(doneT.length)h+=`<div class="card" style="margin-bottom:12px">${doneT.map(r=>{const s=startedToday(r);return `<p><span style="color:var(--ok)">✓</span> <b>${esc(r.name)}</b> <span class="mut">done today${s.end?' · '+esc(hm(gymMs(s))):''}</span></p>`}).join('')}</div>`;
+ if(doneS.length)h+=`<div class="card" style="margin-bottom:12px">${doneS.map(s=>`<p><span style="color:var(--ok)">✓</span> <b>${esc(s.name||'Session')}</b> <span class="mut">done today${s.end?' · '+esc(hm(gymMs(s))):''}</span></p>`).join('')}</div>`;
  if(!R.length)h+=`<div class="card gap"><p>You don't have any workouts yet. Build your own, or start from a template you can change.</p><button class="btn pri wide" data-a="newroutine">Create a workout</button><button class="btn wide" data-a="gotpl">Start from a template</button></div>`;
  if(done().length)h+=bkHTML()+recHTML();
  for(const r of today)h+=rCard(r,true);

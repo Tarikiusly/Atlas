@@ -1580,7 +1580,7 @@ function repPDF(R){
  h3('Hard sets per muscle, per week');
  const mrows=MUS.filter(m=>m!=='Cardio'&&(D.mus[m]||RMAJ.includes(m))).map(m=>{const v=(D.mus[m]||0)/D.wks;return{l:m,v,vt:nf(Math.round(v*2)/2),c:v<10?'#a8a8a8':v>20?'#d08a1e':AC}}).sort((a,b)=>b.v-a.v);
  hbars(mrows,{max:Math.max(24,...mrows.map(x=>x.v)),marks:[10,20],leg:'The lines mark 10 and 20 sets a week. Blue is in that range, grey is under it, amber is over it.'});
- h3('Movement balance, working sets per week');
+ need(250);h3('Movement balance, working sets per week');
  radar(D.bal,B.n?D.pbal:null);
  {const rr=(name,x,yv,lx,ly)=>{if(!x&&!yv)return[name,{t:'none logged',c:'#888888'},''];const r=yv?x/yv:Infinity;const big=r>1?r:1/r;const lean=r>1?lx:ly;
    return[name,!yv?`only ${lx}`:!x?`only ${ly}`:`${nf(Math.round(r*10)/10)} : 1`,big<=1.5?{t:'balanced',c:'#2e7d4f'}:big<3?{t:`leans to ${lean}`,c:'#9a6b12'}:{t:`mostly ${lean}`,c:'#b03a2e'}]};const c=D.bal;

@@ -32,6 +32,10 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:va
 textarea{height:auto;min-height:44px;padding:10px;resize:vertical;line-height:1.4}
 select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);background-position:calc(100% - 16px) 19px,calc(100% - 11px) 19px;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
 input::placeholder,textarea::placeholder{color:var(--dim)}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;min-width:0;max-width:100%;min-height:44px;line-height:42px;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-calendar-picker-indicator{margin:0}
+.field>input,.field>select{min-width:0;box-sizing:border-box}.f2>.field{min-width:0}
 header{flex:none;position:relative;z-index:20;background:var(--bg);border-bottom:1px solid var(--ln);padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 header .t{font-weight:650;font-size:15px}
 .brand{display:flex;align-items:center;gap:9px}.brand svg{flex:none;border-radius:7px;outline:1px solid #2a2a2a}
@@ -1455,8 +1459,9 @@ const injLabel=p=>p.kind==='break'?'Break':`${(INJ.find(i=>i[0]===p.area)||[,'In
 function injHTML(){const L=pauses().slice().sort((x,y)=>x.from<y.from?1:-1);const td=ymd(new Date());
  return `<h3>Injury or break</h3><div class="card gap"><p class="mut">Mark an injury or a break so your reports excuse the workouts you had to skip, and leave what it affects out of targets and exercise suggestions.</p>
  ${L.length?`<table>${L.map(x=>`<tr><td><b>${esc(injLabel(x))}</b><br><small class="mut">${esc(sdate(x.from))}${x.to?' to '+esc(sdate(x.to)):', still active'}${x.note?' · '+esc(x.note):''}</small></td><td class="n">${!x.to||x.to>=td?`<button class="btn sm" data-a="injend" data-id="${esc(x.id)}">End today</button>`:''}<button class="btn sm ghost" data-a="injdel" data-id="${esc(x.id)}" aria-label="Delete">✕</button></td></tr>`).join('')}</table>`:''}
- <div class="f2"><label class="field">What<select id="injk"><option value="injury">Injury</option><option value="break">Break (no training)</option></select></label><label class="field">Where, for an injury<select id="inja">${INJ.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></label></div>
- <div class="f2"><label class="field">From<input type="date" id="injf" value="${esc(td)}"></label><label class="field">To (leave empty if ongoing)<input type="date" id="injt"></label></div>
+ <div class="f2"><label class="field">What<select id="injk"><option value="injury">Injury</option><option value="break">Break (no training)</option></select></label><label class="field">Where<select id="inja">${INJ.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></label></div>
+ <div class="f2"><label class="field">From<input type="date" id="injf" value="${esc(td)}"></label><label class="field">To<input type="date" id="injt"></label></div>
+ <p class="dim" style="font-size:12px;margin:-4px 0 0">Leave To empty while it's still going on.</p>
  <label class="field">Note (optional)<input id="injn" placeholder="For example: physio says no deadlifts"></label>
  <button class="btn wide" data-a="injsave">Save</button></div>`}
 

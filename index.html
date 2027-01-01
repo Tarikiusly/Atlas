@@ -225,6 +225,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:36px;d
 .mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
 .phcmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}.phcmp figure{margin:0}.phcmp img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;display:block;background:var(--p2)}.phcmp figcaption{font-size:12px;color:var(--mut);margin-top:4px}
 .phgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}.phgrid button{padding:0;text-align:left}.phgrid img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block;background:var(--p2)}.phgrid small{font-size:11px;color:var(--dim)}
+.repbtn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.repbtn .btn{width:100%}
+.bdgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 8px;margin-top:10px}.bdg{display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;font-size:12px;color:var(--mut)}.bdg>i{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:750;font-size:15px;background:var(--p2);color:var(--dim);border:2px dashed #3a3a3a}.bdg.on>i{background:radial-gradient(circle at 35% 30%,var(--acm),var(--acd));color:#fff;border:2px solid var(--ac);box-shadow:0 0 0 3px rgba(255,255,255,.04)}.bdg.on b{color:#f2f2f2}.bdg b{font-weight:600;line-height:1.25}.bdg small{font-size:11px;color:var(--dim)}.bdg .mbar{width:58px;margin:0}
 .mile{padding:12px}.mdots{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}.mdots span{font-size:11px;padding:2px 7px;border-radius:10px;background:var(--p2);color:var(--dim)}.mdots span.on{background:var(--acd);color:var(--acl)}.mbar{height:6px;background:var(--p2);border-radius:3px;overflow:hidden;margin-bottom:4px}.mbar i{display:block;height:100%;background:var(--ac)}
 .strip{position:sticky;top:env(safe-area-inset-top);z-index:6;background:var(--bg);padding:6px 0 8px;margin:-4px 0 4px}.segs{display:flex;gap:4px}.segs button{flex:1;height:24px;display:flex;align-items:center;padding:0}.segs span{display:block;width:100%;height:8px;border-radius:4px;background:var(--p2);position:relative;overflow:hidden}.segs i{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:4px}.segs .cur span{box-shadow:0 0 0 1.5px var(--ac)}.strip small{font-size:12px;color:var(--mut)}
 .ex{scroll-margin-top:calc(env(safe-area-inset-top) + 64px)}
@@ -719,7 +721,7 @@ function vSummary(s){
  <div class="stats"><div><b>${esc(hm(total))}</b><small>session duration</small></div><div><b>${esc(hm(T.ms))}</b><small>training time</small></div><div><b>${m.sets}</b><small>working sets</small></div><div><b>${esc(ton(m.vol))}</b><small>volume lifted</small></div></div>
  <p class="mut">Training time adds ${esc(nf(st().setSec||40))} s for each set and the rest time set on it.${other>60000?` The other ${esc(hm(other))} of the session went to setting up, moving between exercises and extra rest.`:''}</p>
  ${prs.length?`<h3>New records</h3>${prs.map(p=>`<p class="pr">${esc(p.name)}: ${esc(lc1(p.what))} ${esc(nf(p.v))} kg <span class="mut">(was ${esc(nf(p.prev))})</span></p>`).join('')}`:''}
-  ${(()=>{const nm=newMiles(s);return nm.length?`<h3>New milestone${nm.length>1?'s':''}</h3>${nm.map(t=>`<p class="up">${esc(t)}</p>`).join('')}`:''})()}
+  ${(()=>{const nm=newMiles(s);return nm.length?`<h3>New badge${nm.length>1?'s':''}</h3>${nm.map(t=>`<p class="up">${esc(t)}</p>`).join('')}`:''})()}
   ${cmpTable(s)}
  ${T.per.length?`<h3>Training time per exercise</h3><table>${T.per.map(p=>`<tr><td>${esc(p.name)}</td><td class="n">${p.n} set${p.n===1?'':'s'}</td><td class="n">${esc(clock(p.ms))}</td></tr>`).join('')}</table>`:''}</div>`;
 }
@@ -998,8 +1000,9 @@ function line(svg,ds,series,o={}){
 /* ---------- progress sections ---------- */
 const PT=[['week','Week'],['strength','Strength'],['body','Body'],['reports','Reports']];
 function vProgress(){
- const all=done();const t=PT.some(x=>x[0]===S.ptab)?S.ptab:'week';
- let h=`<div class="toprow"><div><h1>Progress</h1><small>Built from the sessions you finish.</small></div></div>
+ if(S.badgesV)return vBadges();
+ const all=done();const t=PT.some(x=>x[0]===S.ptab)?S.ptab:'week';const nb=badgeCount();
+ let h=`<div class="toprow"><div><h1>Progress</h1><small>Built from the sessions you finish.</small></div><button class="btn sm" data-a="badges" aria-label="Badges, ${nb.got} earned">Badges${nb.got?' '+nb.got:''}</button></div>
  <div class="chips" role="tablist" aria-label="Progress sections" style="margin-bottom:4px">${PT.map(([k,l])=>`<button class="chip ${t===k?'on':''}" data-a="ptab" data-id="${k}" role="tab" aria-selected="${t===k}">${l}</button>`).join('')}</div>`;
  if(t==='week')h+=pWeek(all);else if(t==='strength')h+=pStrength(all);else if(t==='body')h+=pBody();else h+=pReports(all);
  return h;
@@ -1063,7 +1066,7 @@ function pBody(){
  }
  return h+measHTML()+photoHTML();
 }
-function pReports(all){return reportHTML(all)+mileHTML()}
+function pReports(all){return reportHTML(all)}
 
 /* ---------- recovery map: each muscle shaded by how far it has recovered since it was last trained ---------- */
 function recovery(now=Date.now()){
@@ -1251,6 +1254,7 @@ function repSel(){const P=repPeriods();return P.find(p=>p.k===S.repK)||P[0]}
 function reportHTML(){const P=repPeriods();const R=repSel();const A=perStats(R.a,R.b),B=perStats(R.p[0],R.p[1]);
  let h=`<h3 style="margin-top:18px">Report</h3><div class="chips">${P.map(p=>`<button class="chip ${p.k===R.k?'on':''}" data-a="repk" data-id="${p.k}">${esc(p.l)}</button>`).join('')}</div>`;
  if(!A.n)return h+`<p class="mut" style="margin-top:10px">No finished workouts in ${esc(R.l)} yet.</p>`;
+ h+=`<div class="repbtn"><button class="btn pri" data-a="reppdf">PDF report</button><button class="btn" data-a="repshare">Picture</button></div><p class="mut" style="margin-top:6px">The PDF has every workout with its sets, your results, analysis and recommendations for next ${R.kind}.</p>`;
  const pl=R.kind==='month'?'the month before':'the year before';
  const cmp=(x,y)=>y?`<span class="${x>=y?'up':'down'}">${x>=y?'+':''}${Math.round((x-y)/y*100)}%</span>`:'<span class="mut">new</span>';
  h+=`<div class="stats" style="margin-top:10px">${[[A.n,'workouts',A.n,B.n],[hm(A.ms),'training time',A.ms,B.ms],[ton(A.vol),'volume lifted',A.vol,B.vol],[Math.round(A.sets),'hard sets',A.sets,B.sets]].map(([v,l,x,y])=>`<div><b>${esc(v)}</b><small>${l} ${cmp(x,y)}</small></div>`).join('')}</div>
@@ -1265,7 +1269,6 @@ function reportHTML(){const P=repPeriods();const R=repSel();const A=perStats(R.a
  const te=Object.entries(A.ex).sort((a,b)=>b[1]-a[1]).slice(0,5);
  if(te.length)h+=`<h3>Most trained exercises</h3><table>${te.map(([n,v],i)=>`<tr><td>${i+1}. ${esc(n)}</td><td class="n">${v} sets</td></tr>`).join('')}</table>`;
  if(A.recs.length)h+=`<h3>Records</h3><table>${A.recs.slice(-6).reverse().map(r=>`<tr><td>${esc(sdate(r.d))}</td><td>${esc(r.name)}</td><td class="n pr">${esc(r.t)}</td></tr>`).join('')}</table>`;
- h+=`<button class="btn pri wide" style="margin-top:14px" data-a="reppdf">Make the ${esc(R.l)} PDF report</button><p class="mut" style="margin-top:6px">Every workout with its sets, results, analysis and recommendations for next ${R.kind}.</p><button class="btn wide" style="margin-top:10px" data-a="repshare">Share ${esc(R.l)} as a picture</button>`;
  return h}
 function reportCanvas(R){const A=perStats(R.a,R.b),B=perStats(R.p[0],R.p[1]);if(!A.n)return null;
  const te=Object.entries(A.ex).sort((a,b)=>b[1]-a[1]).slice(0,5);const W=1080,H=1350,P=72;const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext&&c.getContext('2d');if(!g)return null;
@@ -1504,7 +1507,7 @@ function repPDF(R){
   para(`${A.recs.length} records on ${Object.keys(g).length} exercises. Each row shows how many records and where the exercise ended up.`);
   table([{t:'Exercise',w:.36},{t:'Records',w:.12,al:'r'},{t:'Best est. 1RM',w:.18,al:'r'},{t:'Heaviest set',w:.18,al:'r'},{t:'Last record',w:.16,al:'r'}],Object.entries(g).sort((a,b)=>b[1].length-a[1].length).map(([n,rs])=>{const x=X(n);return[n,rs.length,{t:e1s(x.best),b:true,c:'#9a6b12'},x.top?`${nf(x.top.w)} \u00d7 ${nf(x.top.r)}`:'',sdate(rs[rs.length-1].d)]}))}
  else para('No new records in this period.');
- if(D.miles.length||D.wmiles.length){h3('Milestones reached');for(const m of D.miles)bullet(`${m.t}, ${sdate(m.d)}`);for(const m of D.wmiles)bullet(`${m.n}: passed ${m.t} kg, ${sdate(m.d)}`)}
+ if(D.miles.length||D.wmiles.length){h3('Badges earned');for(const m of D.miles)bullet(`${m.t}, ${sdate(m.d)}`);for(const m of D.wmiles)bullet(`${m.n} ${m.t} kg, ${sdate(m.d)}`)}
  h3('Strength score');
  if(!S.body.entries.length)para('Log your body weight under Progress > Body to get a strength score in the report.');
  else if(!D.sc1)para('No score for this period: it needs presses, rows, pull-downs, squats or hinges with weight.');
@@ -1591,6 +1594,18 @@ function mileData(upTo){const ss=done().filter(s=>!upTo||s.start<=upTo.start);co
  return{got,cur,lifts}}
 function newMiles(s){if(!s||s.status!=='done')return [];const a=mileData(s).got;const prev=done().filter(p=>p.start<s.start).pop();const b=prev?mileData(prev).got:{};
  return MIL.flatMap(([k,,ts,lab])=>ts.filter(t=>a[k+t]&&!b[k+t]).map(t=>lab(t))).slice(-3)}
+/* badges: the old milestones, shown as earned or locked badges on their own screen (Progress > Badges) */
+const BSH=(k,t)=>k==='v'?(t>=1e6?'1000':t/1000)+' t':k==='h'?t+' h':k==='s'?t+' wk':String(t);
+function badgeCount(){if(!done().length)return{got:0};const D=mileData();return{got:MIL.reduce((a,[k,,ts])=>a+ts.filter(t=>D.got[k+t]).length,0)+Object.keys(D.lifts).length}}
+function vBadges(){const D=mileData();const nb=badgeCount();
+ let h=`<div class="hrow" style="margin-bottom:12px"><button class="btn ghost sm" data-a="badgesback">‹ Progress</button></div><div class="toprow"><div><h1>Badges</h1><small>${nb.got?`${nb.got} earned so far.`:'Finish your first workout to earn your first badge.'} They come from your finished workouts.</small></div></div>`;
+ for(const[k,l,ts,lab]of MIL){const v=D.cur[k];const next=ts.find(t=>!D.got[k+t]);const vv=k==='v'?ton(v):k==='h'?nf(Math.round(v*10)/10)+' h':nf(Math.round(v));
+  h+=`<h3>${esc(l)}</h3><p class="mut" style="margin:0">${next?`${esc(vv)} so far. Next: ${esc(lab(next))}.`:'All earned.'}</p><div class="bdgs">${ts.map(t=>{const d=D.got[k+t];const isN=t===next;
+   return `<div class="bdg ${d?'on':''}" aria-label="${esc(lab(t))}, ${d?'earned '+esc(sdate(d)):'not earned yet'}"><i>${esc(BSH(k,t))}</i><b>${esc(lab(t))}</b>${d?`<small>${esc(sdate(d))}</small>`:isN?`<div class="mbar"><i style="width:${Math.min(100,v/t*100).toFixed(1)}%"></i></div>`:''}</div>`}).join('')}</div>`}
+ const ls=Object.entries(D.lifts).sort((a,b)=>b[1].t-a[1].t);
+ h+=`<h3>Weight badges</h3><p class="mut" style="margin:0">One for each lift once you pass 60 kg, then every 20 kg.</p>`;
+ h+=ls.length?`<div class="bdgs">${ls.map(([n,v])=>`<div class="bdg on" aria-label="${esc(n)} ${v.t} kg, earned ${esc(sdate(v.d))}"><i>${v.t}</i><b>${esc(n)}</b><small>${v.t} kg, ${esc(sdate(v.d))}</small></div>`).join('')}</div>`:`<p class="mut" style="margin-top:8px">None yet.</p>`;
+ return h}
 function mileHTML(){const D=mileData();let h=`<h3>Milestones</h3>`;
  if(!done().length)return h+`<p class="mut">Finish your first workout to earn your first milestone.</p>`;
  h+=`<div class="gap">${MIL.map(([k,l,ts,lab])=>{const earned=ts.filter(t=>D.got[k+t]);const next=ts.find(t=>!D.got[k+t]);const v=D.cur[k];const top=earned[earned.length-1];
@@ -2004,6 +2019,8 @@ main.addEventListener('click',ev=>{
  case 'again':{if(S.cur){toast('Finish the session in progress first');return}const o=S.sessions[id];const n=Date.now();const ns={id:uid(),rid:o.rid,name:o.name,date:ymd(new Date()),start:n,mark:n,end:null,status:'active',note:'',rests:[],restRun:null,entries:o.entries.map(e=>mkEntry(e.exId,{sets:e.sets.filter(x=>!x.warm).length||1,repMin:e.target?e.target.repMin:'',repMax:e.target?e.target.repMax:'',rir:e.target?e.target.rir:'',rest:e.rest,group:e.group})),updatedAt:0};S.cur=ns;saveSess(ns);go('train');scTop();return}
  /* progress */
  case 'ptab':S.ptab=id;render();scTop();return;
+ case 'badges':S.badgesV=true;render();scTop();return;
+ case 'badgesback':S.badgesV=false;render();scTop();return;
   case 'gorec':go('train');return;
   case 'recm':{S.recSel=S.recSel===id?null:id;document.querySelectorAll('#main [data-a="recm"]').forEach(g=>g.classList.toggle('sel',g.dataset.id===S.recSel));const c=$('#rccap');if(c)c.innerHTML=recCap(recovery());return}
   case 'repk':S.repK=id;render();return;
@@ -2036,7 +2053,7 @@ function insets(){const pr=$('#probe');const c=pr?getComputedStyle(pr):null;retu
 function fitFrame(){const ih=window.innerHeight,sh=screen.height;const portrait=window.innerWidth<ih;const gap=portrait?sh-ih:0;document.documentElement.style.setProperty('--tabpb',gap>=20?'6px':'calc(4px + env(safe-area-inset-bottom))')}
 window.addEventListener('resize',fitFrame);window.addEventListener('orientationchange',()=>setTimeout(fitFrame,300));fitFrame();
 function scTop(){const e=$('#sc');if(e)e.scrollTop=0}
-function route(){const h=location.hash.slice(1);S.view=h==='routines'?'workouts':['train','workouts','history','progress','more'].includes(h)?h:'train';render();scTop()}
+function route(){const h=location.hash.slice(1);S.badgesV=false;S.view=h==='routines'?'workouts':['train','workouts','history','progress','more'].includes(h)?h:'train';render();scTop()}
 window.addEventListener('hashchange',route);
 /* ---------- form check: on-phone pose tracking of a filmed set ----------
    MediaPipe Pose Landmarker (Apache-2.0) runs in this page from the jsDelivr CDN; the model file comes from Google's

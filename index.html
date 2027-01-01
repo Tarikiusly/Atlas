@@ -100,6 +100,7 @@ nav.tabs a.on{color:var(--ink)}
 .sstag{font-size:12px;color:var(--ac);font-weight:600;margin-bottom:4px}
 .menu{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
 .note{margin-top:8px;font-size:15px}
+.cue{margin:4px 0 2px;font-size:13px;color:var(--mut)}.cue summary{cursor:pointer;color:var(--ac);min-height:28px;display:flex;align-items:center}.cue p{margin:4px 0 0;line-height:1.45}
 #restbar{flex:none}
 .restbar{position:relative;z-index:25;background:var(--acd);border-top:1px solid var(--acm);padding:10px 16px;display:flex;align-items:center;gap:10px}
 .restbar .rt{font-size:30px;font-weight:650;flex:1;line-height:1}
@@ -410,6 +411,9 @@ Plank|Abs||Bodyweight|time
 Side Plank|Obliques|Abs|Bodyweight|time
 Pallof Press|Obliques|Abs|Cable
 Cable Woodchopper|Obliques||Cable
+McGill Curl-Up|Abs|Obliques|Bodyweight|bw
+Side Bridge|Obliques|Abs;Lower back|Bodyweight|bw
+Bird Dog|Lower back|Glutes;Abs|Bodyweight|bw
 Zone 2 Treadmill Walk|Cardio||Cardio|cardio
 Treadmill Run|Cardio||Cardio|cardio
 Stationary Bike|Cardio||Cardio|cardio
@@ -419,6 +423,12 @@ Stair Climber|Cardio||Cardio|cardio
 Jump Rope|Cardio||Cardio|cardio`;
 const LIB={};
 for(const l of RAW.split('\n')){const[n,m,s,e,k]=l.split('|');LIB[slug(n)]={id:slug(n),name:n,muscle:m,sec:s?s.split(';'):[],equip:e,kind:k||'w'}}
+/* how-to cues shown under the exercise; sides = each rep is done on both sides */
+const CUE={
+ 'McGill Curl-Up':{cue:'Lie on your back with one knee bent and the other leg straight. Slide your hands, palms down, under your lower back to keep its natural arch. Brace your abs lightly, without sucking your belly in or pressing your back flat. Lift your head and shoulders a few centimetres as one block, chin neither tucked nor tipped back, and hold 10 s while breathing. Lower slowly. Switch the bent leg halfway through the reps.'},
+ 'Side Bridge':{sides:true,cue:'Lie on your side with your elbow under your shoulder and your knees bent to 90°. Brace, then lift your hips so your body is a straight line from head to knees, free hand on your top hip. Hold 10 s while breathing, then lower slowly. Do every rep on both sides. Straight legs make it harder; keep that for later.'},
+ 'Bird Dog':{sides:true,cue:'Start on hands and knees, back neutral, hands under shoulders and knees under hips. Brace, then reach one arm forward and the opposite leg back until both are level with the floor, hips square and not tipping. Hold 10 s while breathing, then bring them back without arching your back. Do every rep on both sides.'}};
+for(const[n,v]of Object.entries(CUE))Object.assign(LIB[slug(n)],v);
 
 /* templates: [name, sets, repMin, repMax, rir, rest] ; group marker '+' links with next */
 const TPL={
@@ -444,7 +454,10 @@ const TPL={
  'Cardio and core':[
   ['Zone 2 cardio',[],[['Zone 2 Treadmill Walk',1,40,45,'',0]]],
   ['Cardio mix',[],[['Rowing Machine',1,10,15,'',60],['Stationary Bike',1,15,20,'',60],['Stair Climber',1,10,10,'',0]]],
-  ['Core',[],[['Plank',3,30,45,'',45],['Dead Bug',3,10,12,'',45],['Pallof Press',3,10,12,1,45],['Side Plank',2,30,45,'',45]]]]
+  ['Core',[],[['Plank',3,30,45,'',45],['Dead Bug',3,10,12,'',45],['Pallof Press',3,10,12,1,45],['Side Plank',2,30,45,'',45]]]],
+ 'McGill Big 3':[
+  ['McGill Big 3',[],[['McGill Curl-Up',3,1,5,'',45,'+',{pyr:[5,3,1],hold:10}],['Side Bridge',3,1,5,'',45,'+',{pyr:[5,3,1],hold:10}],['Bird Dog',3,1,5,'',45,'',{pyr:[5,3,1],hold:10}]],
+   'Dr Stuart McGill\u2019s Big 3 for a stable, pain-free back. Each rep is a 10-second hold. Go round the three exercises with 5 reps each (each side for the side bridge and bird dog), then 3, then 1, with a short breather between reps. Keep your back neutral and brace without sucking your belly in. To progress, add reps (6, 4, 2), not longer holds. Stop any exercise that brings on back pain. It works as a warm-up before lifting or on its own, even daily.']]
 };
 
 /* ---------- state ---------- */
@@ -454,7 +467,7 @@ const S={viewR:null,tplV:null,weekV:false,weekSel:null,weekAdd:null,draft:null,p
 const st=()=>S.prog.settings;
 const ex=id=>(S.prog.custom&&S.prog.custom[id])||LIB[id]||null;
 const allEx=()=>[...Object.values(LIB),...Object.values(S.prog.custom||{})].sort((a,b)=>a.name.localeCompare(b.name));
-const PAT=[['rear',/reverse|rear delt|face pull|pull-apart/i],['gkick',/cable kickback/i],['vpull',/pulldown|pull-up|chin-up/i],['urow',/upright/i],['row',/row/i],['hinge',/deadlift|good morning|rack pull|back extension|swing/i],['lcurl',/leg curl|nordic/i],['calf',/calf/i],['curl',/curl/i],['tri',/pushdown|triceps|skull|kickback|overhead dumbbell extension|close-grip bench/i],['lext',/leg extension/i],['vpress',/shoulder press|overhead press|arnold/i],['fly',/fly|pec deck|pullover/i],['hpress',/bench|chest press|incline machine|incline dumbbell press|decline dumbbell|push-up/i],['lraise',/lateral raise/i],['fraise',/front raise/i],['squat',/squat|leg press|lunge|step-up/i],['thrust',/hip thrust|glute bridge/i],['abd',/abduction/i],['addu',/adduction/i],['shrug',/shrug/i],['crunch',/crunch|sit-up|leg raise/i],['plank',/plank|hollow|dead bug/i]];
+const PAT=[['bdog',/bird dog/i],['crunch',/curl-up/i],['rear',/reverse|rear delt|face pull|pull-apart/i],['gkick',/cable kickback/i],['vpull',/pulldown|pull-up|chin-up/i],['urow',/upright/i],['row',/row/i],['hinge',/deadlift|good morning|rack pull|back extension|swing/i],['lcurl',/leg curl|nordic/i],['calf',/calf/i],['curl',/curl/i],['tri',/pushdown|triceps|skull|kickback|overhead dumbbell extension|close-grip bench/i],['lext',/leg extension/i],['vpress',/shoulder press|overhead press|arnold/i],['fly',/fly|pec deck|pullover/i],['hpress',/bench|chest press|incline machine|incline dumbbell press|decline dumbbell|push-up/i],['lraise',/lateral raise/i],['fraise',/front raise/i],['squat',/squat|leg press|lunge|step-up/i],['thrust',/hip thrust|glute bridge/i],['abd',/abduction/i],['addu',/adduction/i],['shrug',/shrug/i],['crunch',/crunch|sit-up|leg raise/i],['plank',/plank|side bridge|hollow|dead bug/i]];
 const patOf=x=>{for(const [k,r] of PAT)if(r.test(x.name||''))return k;return ''};
 function similar(exId,n=8){
  const a=ex(exId);if(!a)return [];const pa=patOf(a);const ma=[a.muscle,...(a.sec||[])];const ka=a.kind||'w';
@@ -610,13 +623,14 @@ function lastText(L,kind){
 function mkEntry(exId,it){
  const x=ex(exId)||{name:'Exercise',muscle:'',sec:[],equip:'',kind:'w'};
  const t={sets:Math.max(1,+(it&&it.sets)||3),repMin:it&&it.repMin!==''&&it.repMin!=null?+it.repMin:'',repMax:it&&it.repMax!==''&&it.repMax!=null?+it.repMax:'',rir:it&&it.rir!==''&&it.rir!=null?+it.rir:'',rest:+(it&&it.rest)||st().rest};
+ if(pyrOk(it)){t.pyr=it.pyr.map(Number);if(+it.hold)t.hold=+it.hold;if(x.sides)t.sides=true}
  const e={key:uid(),exId,name:x.name,muscle:x.muscle,sec:x.sec||[],equip:x.equip,kind:x.kind||'w',target:t,group:(it&&it.group)||'',rest:x.kind==='cardio'?0:t.rest,note:'',sets:[],ph:[]};
  if(e.kind==='cardio'){e.sets=[{min:t.repMin||'',km:'',hr:'',done:false}];return e}
  const sg=suggest(exId,t);const L=lastEntry(exId);const lw=L?L.e.sets.filter(s=>s.done&&!s.warm):[];
  e.sugg=sg;
  for(let i=0;i<t.sets;i++){
   e.sets.push({w:sg&&sg.w!==''?sg.w:(lw[i]?lw[i].w:''),r:'',rpe:'',rir:'',rest:e.rest,done:false,warm:false});
-  e.ph.push(sg&&sg.r!=null&&sg.r!==''?sg.r:sg&&sg.inc?(t.repMin||t.repMax||''):(lw[i]&&lw[i].r!==''?lw[i].r:(t.repMax||t.repMin||'')));
+  e.ph.push(sg&&sg.r!=null&&sg.r!==''?sg.r:sg&&sg.inc?(t.repMin||t.repMax||''):(lw[i]&&lw[i].r!==''?lw[i].r:((t.pyr&&t.pyr[i])||t.repMax||t.repMin||'')));
  }
  return e;
 }
@@ -646,7 +660,7 @@ function prsFor(s){
 }
 /* rest set for each set, and training time built from it */
 const setRest=(e,x)=>e.kind==='cardio'?0:(x&&x.rest!==''&&x.rest!=null&&isFinite(+x.rest)?+x.rest:(+e.rest||st().rest));
-const setWork=(e,x)=>e.kind==='cardio'?(+x.min||0)*60000:e.kind==='time'?(+x.r||0)*1000:(+st().setSec||40)*1000;
+const setWork=(e,x)=>e.kind==='cardio'?(+x.min||0)*60000:e.kind==='time'?(+x.r||0)*1000:e.target&&+e.target.hold&&+x.r>0?holdMs(x.r,e.target.hold,e.target.sides):(+st().setSec||40)*1000;
 /* in a superset the rest after a round belongs to the last exercise that has a set in that round */
 const restOwner=(b,i)=>{let o=null;for(const e of b)if(e.sets[i])o=e;return o};
 /* warm-up ramp: built from the working weight, flagged warm so it stays out of volume, suggestions and records */
@@ -844,6 +858,8 @@ function sugHTML(e){
  const t=e.target;const rr=t.repMin!==''&&t.repMax!==''&&t.repMin!==t.repMax?`${t.repMin}–${t.repMax}`:(t.repMax||t.repMin||'');
  const unit=e.kind==='time'?' s':' reps';
  let a='';const g=e.sugg;
+ const pt=pyrTxt(t,ex(e.exId)||{sides:t.sides});
+ if(pt&&e.kind!=='w'){const L=lastEntry(e.exId,null,S.cur.id);const lt=lastText(L,e.kind);return `<div class="sg">Target <b>${esc(pt)}</b></div><div class="why">${g?'Same reps as last time, or one more per set when they all felt easy.':'First time logged. Reps count holds, not seconds.'}</div>`+(lt?`<div class="why">${esc(lt)}</div>`:'')}
  if(g&&e.kind==='w')a=`<div class="sg">Suggested <b>${esc(nf(g.w))} kg</b>${g.mixed?' × '+esc(g.r):rr?' × '+esc(rr):''}${t.rir!==''?' · RIR '+esc(t.rir):''}</div><div class="why">${esc(g.why)}</div>`;
  else if(g)a=`<div class="sg">Suggested <b>${esc((e.kind==='time'&&g.r?g.r:rr)+unit)}</b>${g.w?' · +'+esc(nf(g.w))+' kg':''}</div><div class="why">${esc(g.why)}</div>`;
  else a=`<div class="sg">Target <b>${esc(t.sets)} × ${esc(rr||'?')}${e.kind==='time'?' s':''}</b>${t.rir!==''?' · RIR '+esc(t.rir):''}</div><div class="why">${e.kind==='w'?`First time logged: pick a weight you could lift for ${esc(t.repMax||'the top of the range')} reps with about ${esc(t.rir===''?2:t.rir)} reps left.`:'First time logged.'}</div>`;
@@ -865,7 +881,7 @@ function restRow(e,i){
  return `<div class="rr"><i></i><button class="rb" data-a="srest-" data-k="${k}" data-i="${i}" aria-label="15 seconds less rest">−</button><button class="rt" data-a="srest" data-k="${k}" data-i="${i}" aria-label="Rest after this set, tap to start the timer">${esc(restLabel(setRest(e,x),ed))}</button><button class="rb" data-a="srest+" data-k="${k}" data-i="${i}" aria-label="15 seconds more rest">+</button><i></i></div>`;
 }
 function exHTML(e){
- let h=`<section class="ex" data-k="${esc(e.key)}"><div class="exh"><div><h2>${esc(e.name)}</h2>${e.swappedFrom?`<div class="mut" style="font-size:12px">Swapped from ${esc(e.swappedFrom)}</div>`:''}${sugHTML(e)}${S.cur?`<div>${cmpBadge(cmpLast(e,S.cur))}</div>`:''}</div><button class="ic" data-a="menu" data-k="${esc(e.key)}" aria-label="Exercise options">⋯</button></div>${menuHTML(e)}${head(e)}`;
+ let h=`<section class="ex" data-k="${esc(e.key)}"><div class="exh"><div><h2>${esc(e.name)}</h2>${e.swappedFrom?`<div class="mut" style="font-size:12px">Swapped from ${esc(e.swappedFrom)}</div>`:''}${sugHTML(e)}${cueHTML(ex(e.exId))}${S.cur?`<div>${cmpBadge(cmpLast(e,S.cur))}</div>`:''}</div><button class="ic" data-a="menu" data-k="${esc(e.key)}" aria-label="Exercise options">⋯</button></div>${menuHTML(e)}${head(e)}`;
  let n=0;e.sets.forEach((x,i)=>{h+=setRow(e,i,x.warm?'W':String(++n))+restRow(e,i)});
  const ed=S.cur&&S.cur.edit;const wb=ed||e.kind!=='w'?'':hasAutoWarm(e)?`<button class="btn sm ghost" data-a="rmwarm" data-k="${esc(e.key)}">− Warm-up</button>`:canWarm(e)?`<button class="btn sm" data-a="addwarm" data-k="${esc(e.key)}">+ Warm-up</button>`:'';
  h+=`<div class="exf"><div class="restc">${e.kind==='cardio'?'':`<button class="btn sm" data-a="addset" data-k="${esc(e.key)}">+ Set</button>`}${e.sets.length>1?`<button class="btn sm ghost" data-a="rmset" data-k="${esc(e.key)}">− Set</button>`:''}${wb}</div></div>
@@ -875,7 +891,7 @@ function exHTML(e){
 function ssHTML(b){
  const L='ABCDEFG';const rounds=Math.max(...b.map(e=>e.sets.length));
  let h=`<section class="ex ssb" data-k="${esc(b[0].key)}"><div class="sstag">Superset · do one set of each, then rest</div>`;
- b.forEach((e,j)=>{h+=`<div class="exh" style="margin-bottom:6px"><div><h2>${L[j]} · ${esc(e.name)}</h2>${sugHTML(e)}${S.cur?`<div>${cmpBadge(cmpLast(e,S.cur))}</div>`:''}</div><button class="ic" data-a="menu" data-k="${esc(e.key)}" aria-label="Exercise options">⋯</button></div>${menuHTML(e)}`});
+ b.forEach((e,j)=>{h+=`<div class="exh" style="margin-bottom:6px"><div><h2>${L[j]} · ${esc(e.name)}</h2>${sugHTML(e)}${cueHTML(ex(e.exId))}${S.cur?`<div>${cmpBadge(cmpLast(e,S.cur))}</div>`:''}</div><button class="ic" data-a="menu" data-k="${esc(e.key)}" aria-label="Exercise options">⋯</button></div>${menuHTML(e)}`});
  h+=head(b[0].kind==='cardio'?b[1]:b[0]);
  for(let i=0;i<rounds;i++){b.forEach((e,j)=>{if(e.sets[i])h+=setRow(e,i,(i+1)+L[j])});const o=restOwner(b,i);if(o)h+=restRow(o,i)}
  h+=`<div class="exf"><div class="restc"><button class="btn sm" data-a="addround" data-k="${esc(b[0].key)}">+ Round</button>${rounds>1?`<button class="btn sm ghost" data-a="rmround" data-k="${esc(b[0].key)}">− Round</button>`:''}</div></div>`;
@@ -884,26 +900,32 @@ function ssHTML(b){
 }
 /* routines */
 /* previews: templates and your own workouts, shown before anything is added or started */
-function tplR(k,i){const t=TPL[k]&&TPL[k][i];if(!t)return null;const[n,days,items]=t;const r={id:uid(),name:n,days:[...days],note:'',items:[]};let g='';
- for(const[nm,s,a,b,rir,rest,plus]of items){const id=slug(nm);if(!ex(id))continue;const it={exId:id,sets:s,repMin:a,repMax:b,rir,rest,group:''};if(g){it.group=g;g=''}if(plus){g=it.group||uid();it.group=g}r.items.push(it)}
+function tplR(k,i){const t=TPL[k]&&TPL[k][i];if(!t)return null;const[n,days,items,note]=t;const r={id:uid(),name:n,days:[...days],note:note||'',items:[]};let g='';
+ for(const[nm,s,a,b,rir,rest,plus,xt]of items){const id=slug(nm);if(!ex(id))continue;const it={exId:id,sets:s,repMin:a,repMax:b,rir,rest,group:''};if(xt&&xt.pyr){it.pyr=[...xt.pyr];if(xt.hold)it.hold=xt.hold}if(g){it.group=g;g=''}if(plus){g=it.group||uid();it.group=g}r.items.push(it)}
  cleanGroups(r.items);return r}
+/* descending pyramid of short holds (McGill Big 3): it.pyr = reps per set, it.hold = seconds per rep */
+const pyrOk=it=>!!(it&&Array.isArray(it.pyr)&&it.pyr.length===+it.sets&&it.pyr.every(v=>+v>0));
+function pyrTxt(it,x){if(!pyrOk(it))return '';const sd=x&&x.sides;return `${it.pyr.join(', ')} reps${+it.hold?` of ${nf(it.hold)} s holds`:''}${sd?' each side':''}`}
+const holdMs=(r,hold,sides)=>(+r||0)*((+hold||0)+2)*(sides?2:1)*1000;
 function tgtTxt(it,x,noRest){const k=(x&&x.kind)||'w';const a=it.repMin,b=it.repMax;const ok=v=>v!==''&&v!=null;
  const rr=ok(a)&&ok(b)&&+a!==+b?`${nf(a)}–${nf(b)}`:nf(ok(b)?b:a);
  if(k==='cardio')return `${rr||'?'} min`;
+ const pt=pyrTxt(it,x);if(pt)return pt+(!noRest&&+it.rest?` · rest ${clock(it.rest*1000)}`:'');
  let t=`${nf(it.sets)} × ${rr||'?'}${k==='time'?' s':' reps'}`;if(ok(it.rir))t+=` · RIR ${nf(it.rir)}`;if(!noRest&&+it.rest)t+=` · rest ${clock(it.rest*1000)}`;return t}
 function estMs(r){const ss=+st().setSec||40;let ms=0;r.items.forEach((it,i)=>{const x=ex(it.exId)||{};const n=+it.sets||0;
  if(x.kind==='cardio'){ms+=(+it.repMin||+it.repMax||0)*60000;return}
- const nx=r.items[i+1];const restOn=!it.group||!nx||nx.group!==it.group;ms+=n*(x.kind==='time'?(+it.repMax||+it.repMin||ss):ss)*1000+(restOn?n*(+it.rest||0)*1000:0)});return ms}
+ const nx=r.items[i+1];const restOn=!it.group||!nx||nx.group!==it.group;ms+=(pyrOk(it)&&+it.hold?it.pyr.reduce((a,v)=>a+holdMs(v,it.hold,x.sides),0):n*(x.kind==='time'?(+it.repMax||+it.repMin||ss):ss)*1000)+(restOn?n*(+it.rest||0)*1000:0)});return ms}
 function metaR(r,own){const n=r.items.length,sets=r.items.reduce((a,i)=>a+(+i.sets||0),0);const m=Math.max(5,Math.round(estMs(r)/300000)*5);
  const L=own?done().filter(s=>s.rid===r.id).pop():null;
  return `${n} exercise${n===1?'':'s'} · ${sets} sets · about ${m} min${(r.days||[]).length?' · '+r.days.map(d=>WD[d]).join(' '):''}${L?' · last '+sdate(L.date):''}`}
+const cueHTML=x=>x&&x.cue?`<details class="cue"><summary>How to do it</summary><p>${esc(x.cue)}</p></details>`:'';
 function prevHTML(r){
  if(!r.items.length)return `<p class="empty">No exercises in this workout yet.</p>`;
  const it=r.items;let h='',i=0;
  while(i<it.length){let j=i+1;if(it[i].group)while(j<it.length&&it[j].group===it[i].group)j++;
   const grp=j-i>1;
   const rows=it.slice(i,j).map((q,n)=>{const x=ex(q.exId)||{name:'Missing exercise',muscle:'',equip:'',kind:'w'};const sg=(x.kind||'w')==='w'?suggest(q.exId,q):null;
-   return `<div class="pv">${exIcon(x)}<div><b>${grp?'ABCDEFG'[n]+' · ':''}${esc(x.name)}</b><div class="pvt">${esc(tgtTxt(q,x,grp&&n<j-i-1))}</div>${sg&&sg.w!==''?`<small>Suggested ${esc(nf(sg.w))} kg. ${esc(sg.why)}</small>`:''}</div></div>`}).join('');
+   return `<div class="pv">${exIcon(x)}<div><b>${grp?'ABCDEFG'[n]+' · ':''}${esc(x.name)}</b><div class="pvt">${esc(tgtTxt(q,x,grp&&n<j-i-1))}</div>${cueHTML(x)}${sg&&sg.w!==''?`<small>Suggested ${esc(nf(sg.w))} kg. ${esc(sg.why)}</small>`:''}</div></div>`}).join('');
   h+=grp?`<div class="pvg"><div class="sstag">Superset · one set of each, then rest</div>${rows}</div>`:rows;i=j}
  return h}
 function vViewR(r){
@@ -917,7 +939,7 @@ function vTplPack(k){const L=TPL[k];
  let h=`<div class="hrow" style="margin-bottom:12px"><button class="btn ghost sm" data-a="tplback">‹ Workouts</button></div>
  <div class="toprow"><div><h1>${esc(k)}</h1><small>Template with ${L.length} workouts. Nothing is added to your workouts until you choose.</small></div></div>
  <button class="btn pri wide" data-a="tpl" data-id="${esc(k)}">Add all ${L.length} workouts</button>`;
- L.forEach((_,i)=>{const r=tplR(k,i);h+=`<div class="card" style="margin-top:14px"><h2>${esc(r.name)}</h2><p class="mut" style="margin:4px 0 8px">${esc(metaR(r))}</p>${prevHTML(r)}
+ L.forEach((_,i)=>{const r=tplR(k,i);h+=`<div class="card" style="margin-top:14px"><h2>${esc(r.name)}</h2><p class="mut" style="margin:4px 0 8px">${esc(metaR(r))}</p>${r.note?`<p class="mut" style="margin:0 0 10px">${esc(r.note)}</p>`:''}${prevHTML(r)}
  <div class="gap" style="margin-top:12px"><button class="btn wide" data-a="tpledit" data-id="${esc(k)}" data-i="${i}">Change it, then add</button><div class="hrow"><button class="btn sm" style="flex:1" data-a="tpladd1" data-id="${esc(k)}" data-i="${i}">Add as it is</button><button class="btn sm" style="flex:1" data-a="tplgo" data-id="${esc(k)}" data-i="${i}">Start once</button></div></div></div>`});
  return h}
 function addR(r,after){const nm=x=>String(x||'').trim().toLowerCase();const same=S.prog.routines.find(x=>nm(x.name)===nm(r.name));
@@ -931,7 +953,7 @@ function weekCard(){const td=new Date().getDay();const n=WK.filter(d=>onDay(d).l
  <div class="wkstrip">${WK.map(d=>{const w=onDay(d);return `<div class="${w.length?'on':''} ${d===td?'td':''}"><b>${WD[d]}</b>${w.length?w.map(r=>`<span>${esc(r.name)}</span>`).join(''):'Rest'}</div>`}).join('')}</div>
  <button class="btn wide" data-a="myweek">Change training days</button></div>`}
 /* template workouts to put on one day; cardio first since it is the usual rest-day filler */
-function wkTplHTML(d){const ks=Object.keys(TPL).sort((a,b)=>(b==='Cardio and core')-(a==='Cardio and core'));
+function wkTplHTML(d){const TOP=['Cardio and core','McGill Big 3'];const rk=k=>{const i=TOP.indexOf(k);return i<0?9:i};const ks=Object.keys(TPL).sort((a,b)=>rk(a)-rk(b));
  return `<div class="wkt"><p class="mut" style="margin:2px 0 4px;font-size:13px">A copy goes into your workouts on ${WDL[d]}. You can change it after with Edit.</p>${ks.map(k=>`<div class="grp" style="position:static;background:none;padding:8px 0 2px">${esc(k)}</div>${TPL[k].map((_,i)=>{const r=tplR(k,i);if(!r)return'';const n=r.items.length;
   return `<div class="wko"><div><b>${esc(r.name)}</b><br><small>${n} exercise${n===1?'':'s'} · ${esc(r.items.slice(0,3).map(q=>(ex(q.exId)||{}).name).filter(Boolean).join(', '))}${n>3?' …':''}</small></div><button class="btn sm pri" data-a="wktpl" data-id="${esc(k)}" data-i="${i}" data-d="${d}">Add</button></div>`}).join('')}`).join('')}</div>`}
 function vWeek(){const R=S.prog.routines;const td=new Date().getDay();const n=WK.filter(d=>onDay(d).length).length;
@@ -2002,6 +2024,7 @@ lcurl:H(4,12)+'<path d="M6 13h7.5h3.5l1.5-6M2.5 15.5h13"/><circle cx="18" cy="5.
 calf:H(12,3.5)+'<path d="M12 5.5v8M12 13.5l-1 6M12 13.5l1 6M8.5 21.5h7M12 7.5l-2 4M12 7.5l2 4M19 18v-6M17.5 13.5L19 12l1.5 1.5"/>',
 crunch:H(5.5,11)+'<path d="M2.5 20.5h19M12.5 18.5c-3 0-5-2-5.5-5.5M12.5 18.5l3.5-5 3.5 5"/>',
 plank:H(4.5,11.5)+'<path d="M2 20.5h20M6.5 13L21 18.5M6.5 13v6h3"/>',
+bdog:H(18.5,8)+'<path d="M1.5 18h21M16.5 10H8.5M16.5 10v8M16.5 10l5.5 .5M8.5 10v8H4.5M8.5 10L2 8.5"/>',
 dip:H(12,5)+'<path d="M12 7v7M12 14l-1.5 6.5M12 14l1.5 6.5M10 8.5h4M10 8.5l-2.5 3.5M14 8.5l2.5 3.5M4.5 12h5M14.5 12h5"/>',
 core:H(12,4.5)+'<path d="M12 6.5v7.5M12 14l-2 6.5M12 14l2 6.5M12 8.5l-3 3M12 8.5l3 3M5 12a7 3.5 0 0 0 14 0M19 12l-2-.5M19 12l.3-2"/>',
 carry:H(12,4.5)+'<path d="M12 6.5v7.5M12 14l-2.5 6.5M12 14l2 6.5M12 8.5l-3.5 6.5M12 8.5l3.5 6.5M7 15h3v3.5H7zM14 15h3v3.5h-3z"/>',
@@ -2120,7 +2143,7 @@ main.addEventListener('input',ev=>{
   else x[f]=v;
   saveCurSoon();return;
  }
- if(t.dataset.if){const r=curR();const it=t.closest('.it');if(!r||!it)return;const item=r.items[+it.dataset.i];if(!item)return;item[t.dataset.if]=num(t.value);saveRSoon();return}
+ if(t.dataset.if){const r=curR();const it=t.closest('.it');if(!r||!it)return;const item=r.items[+it.dataset.i];if(!item)return;item[t.dataset.if]=num(t.value);if(item.pyr&&/^(sets|repMin|repMax)$/.test(t.dataset.if)){delete item.pyr;delete item.hold}saveRSoon();return}
  if(t.dataset.rf){const r=curR();if(!r)return;r[t.dataset.rf]=t.value;saveRSoon();return}
  if(t.dataset.st){const k=t.dataset.st;const v=k==='sound'||k==='autoRest'?t.value==='1':k==='barMode'?t.value:num(t.value);if(k!=='sound'&&k!=='autoRest'&&k!=='barMode'&&(v===''||v<=0))return;st()[k]=v;saveProgSoon();return}
 });

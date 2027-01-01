@@ -1265,7 +1265,7 @@ function reportHTML(){const P=repPeriods();const R=repSel();const A=perStats(R.a
  const te=Object.entries(A.ex).sort((a,b)=>b[1]-a[1]).slice(0,5);
  if(te.length)h+=`<h3>Most trained exercises</h3><table>${te.map(([n,v],i)=>`<tr><td>${i+1}. ${esc(n)}</td><td class="n">${v} sets</td></tr>`).join('')}</table>`;
  if(A.recs.length)h+=`<h3>Records</h3><table>${A.recs.slice(-6).reverse().map(r=>`<tr><td>${esc(sdate(r.d))}</td><td>${esc(r.name)}</td><td class="n pr">${esc(r.t)}</td></tr>`).join('')}</table>`;
- h+=`<button class="btn wide" style="margin-top:14px" data-a="repshare">Share ${esc(R.l)} as a picture</button>`;
+ h+=`<button class="btn pri wide" style="margin-top:14px" data-a="reppdf">Make the ${esc(R.l)} PDF report</button><p class="mut" style="margin-top:6px">Every workout with its sets, results, analysis and recommendations for next ${R.kind}.</p><button class="btn wide" style="margin-top:10px" data-a="repshare">Share ${esc(R.l)} as a picture</button>`;
  return h}
 function reportCanvas(R){const A=perStats(R.a,R.b),B=perStats(R.p[0],R.p[1]);if(!A.n)return null;
  const te=Object.entries(A.ex).sort((a,b)=>b[1]-a[1]).slice(0,5);const W=1080,H=1350,P=72;const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext&&c.getContext('2d');if(!g)return null;
@@ -1294,6 +1294,284 @@ function showShare(c,name,alt){let url='';try{url=c?c.toDataURL('image/png'):''}
   let f;try{const bin=atob(url.split(',')[1]);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);f=new File([u],name,{type:'image/png'})}catch(e){toast("Couldn't make the file");return}
   try{if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).then(()=>{m.innerHTML=''}).catch(()=>{});return}}catch(e){}
   try{const o=URL.createObjectURL(f);const a=document.createElement('a');a.href=o;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(o),4000);toast('Picture saved')}catch(e){toast("Couldn't save the picture")}}}
+
+/* ---------- PDF report: a small PDF writer (Helvetica, WinAnsi text, vector bars), no library, works offline ---------- */
+const PDFW=[[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,0,556,0,222,556,333,1000,556,556,333,1000,667,333,1000,0,611,0,0,222,222,333,333,350,556,1000,333,1000,500,333,944,0,500,500,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500],[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,0,556,0,278,556,500,1000,556,556,333,1000,667,333,1000,0,611,0,0,278,278,500,500,350,556,1000,333,1000,556,333,944,0,500,556,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556]];
+const W1252='\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178';
+const PDFALT={'\u2212':'-','\u2248':'~','\u2192':'>','\u2190':'<','\u25b2':'+','\u25bc':'-','\u2605':'*','\u2713':'v','\u2264':'<=','\u2265':'>=','\u00a0':' ','\u202f':' '};
+function pdfCodes(s){const out=[];for(const ch of String(s??'')){const cp=ch.codePointAt(0);if(cp>0xffff||cp<32)continue;
+ if(cp<127||(cp>=160&&cp<256)){out.push(cp);continue}const i=W1252.indexOf(ch);if(i>=0&&cp>255){out.push(128+i);continue}
+ const a=PDFALT[ch];if(a){for(const c of a)out.push(c.charCodeAt(0));continue}out.push(63)}return out}
+function PDF(){
+ const PW=595.28,PH=841.89,pages=[];let ops=null;
+ const f2=v=>(Math.round(v*100)/100).toString();
+ const wid=(s,sz,b)=>pdfCodes(s).reduce((a,c)=>a+(PDFW[b?1:0][c-32]||556),0)*sz/1000;
+ const enc=s=>pdfCodes(s).map(c=>c===40||c===41||c===92?'\\'+String.fromCharCode(c):String.fromCharCode(c)).join('');
+ const rgb=h=>{h=/^#[0-9a-f]{6}$/i.test(h||'')?h:'#000000';return [1,3,5].map(i=>f2(parseInt(h.slice(i,i+2),16)/255)).join(' ')};
+ const P={PW,PH,wid,
+  page(){ops=[];pages.push(ops)},
+  count:()=>pages.length,
+  at(i){ops=pages[i]},
+  text(x,y,s,o={}){const sz=o.size||10,b=!!o.bold;s=String(s??'');if(!s)return;let xx=x;if(o.align==='right')xx=x-wid(s,sz,b);else if(o.align==='center')xx=x-wid(s,sz,b)/2;
+   ops.push(`BT /${b?'F2':'F1'} ${f2(sz)} Tf ${rgb(o.color||'#1a1a1a')} rg ${f2(xx)} ${f2(PH-y)} Td (${enc(s)}) Tj ET`)},
+  rect(x,y,w,h,fill){if(!(w>0&&h>0))return;ops.push(`${rgb(fill)} rg ${f2(x)} ${f2(PH-y-h)} ${f2(w)} ${f2(h)} re f`)},
+  line(x1,y1,x2,y2,col,lw){ops.push(`${rgb(col||'#dddddd')} RG ${f2(lw||.5)} w ${f2(x1)} ${f2(PH-y1)} m ${f2(x2)} ${f2(PH-y2)} l S`)},
+  fit(s,max,sz,b){s=String(s??'');if(wid(s,sz,b)<=max)return s;while(s.length>1&&wid(s+'\u2026',sz,b)>max)s=s.slice(0,-1);return s+'\u2026'},
+  wrap(s,max,sz,b){const out=[];for(const para of String(s??'').split('\n')){let line='';
+   for(const w of para.split(/\s+/)){if(!w)continue;const t=line?line+' '+w:w;if(wid(t,sz,b)<=max){line=t;continue}
+    if(line)out.push(line);line=w;while(line.length>1&&wid(line,sz,b)>max){let k=line.length;while(k>1&&wid(line.slice(0,k),sz,b)>max)k--;out.push(line.slice(0,k));line=line.slice(k)}}
+   out.push(line)}return out},
+  out(title){
+   const objs=[];const add=s=>{objs.push(s);return objs.length};
+   const cat=add(''),pg=add(''),f1=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'),fb=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+   const d=new Date();const dd=`D:${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+   const info=add(`<< /Title (${enc(title)}) /Producer (Atlas) /Creator (Atlas) /CreationDate (${dd}) >>`);
+   const kids=[];for(const p of pages){const body=p.join('\n');const c=add(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+    kids.push(add(`<< /Type /Page /Parent ${pg} 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${fb} 0 R >> >> /Contents ${c} 0 R >>`))}
+   objs[cat-1]=`<< /Type /Catalog /Pages ${pg} 0 R >>`;objs[pg-1]=`<< /Type /Pages /Kids [${kids.map(k=>k+' 0 R').join(' ')}] /Count ${kids.length} >>`;
+   let s='%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n';const off=[];objs.forEach((o,i)=>{off.push(s.length);s+=`${i+1} 0 obj\n${o}\nendobj\n`});
+   const xr=s.length;s+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+off.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('');
+   s+=`trailer\n<< /Size ${objs.length+1} /Root ${cat} 0 R /Info ${info} 0 R >>\nstartxref\n${xr}\n%%EOF\n`;
+   const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i)&255;return u}};
+ return P}
+
+/* the numbers behind the report: everything comes from finished sessions, the weekly plan, body weight and measurements */
+const RMAJ=['Chest','Lats','Upper back','Side delts','Rear delts','Biceps','Triceps','Quads','Hamstrings','Glutes','Calves','Abs'];
+const ldate=d=>`${d.getDate()} ${MO[d.getMonth()]} ${d.getFullYear()}`;
+function repData(R){
+ const now=new Date();const tom=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+ const end=R.b<tom?R.b:tom;const part=R.b>tom;const ALL=done();const f0=ALL.length?pymd(ALL[0].date):R.a;const a0=f0>R.a?f0:R.a;
+ const days=Math.max(1,Math.round((end-a0)/864e5));const wks=Math.max(1,days/7);
+ const pEnd=part?new Date(Math.min(+R.p[1],+new Date(R.p[0].getFullYear(),R.p[0].getMonth(),R.p[0].getDate()+Math.round((end-R.a)/864e5)))):R.p[1];
+ const A=perStats(R.a,R.b),B=perStats(R.p[0],pEnd);
+ const inP=ds=>{const d=pymd(ds);return d>=R.a&&d<R.b};
+ const SS=new Map();const stt=s=>{if(!SS.has(s.id))SS.set(s.id,sessStats(s));return SS.get(s.id)};
+ const dur=ss=>ss.reduce((t,s)=>t+Math.max(0,(s.end||s.start)-s.start),0);
+ /* plan: the current weekly plan laid over the days of the period */
+ const rs=(S.prog.routines||[]).filter(r=>(r.days||[]).length);const pdays=new Set(rs.flatMap(r=>r.days));
+ const wdP=Array(7).fill(0),wdD=Array(7).fill(0);let planned=0;
+ for(let d=new Date(a0);d<end;d.setDate(d.getDate()+1))if(pdays.has(d.getDay())){planned++;wdP[d.getDay()]++}
+ for(const s of A.ss)wdD[pymd(s.date).getDay()]++;
+ const ofR=(s,r)=>s.rid===r.id||(!rs.some(x=>x.id===s.rid)&&s.name===r.name);
+ const byR=rs.map(r=>{let p=0;for(let d=new Date(R.a);d<end;d.setDate(d.getDate()+1))if(r.days.includes(d.getDay()))p++;return{name:r.name,days:r.days,p,n:A.ss.filter(s=>ofR(s,r)).length}});
+ const other=A.ss.filter(s=>!rs.some(r=>ofR(s,r)));
+ /* buckets for the chart: weeks in a month, months in a year */
+ const bk=[];if(R.kind==='year'){for(let i=0;i<12;i++)bk.push({l:MO[i],a:new Date(R.a.getFullYear(),i,1),b:new Date(R.a.getFullYear(),i+1,1)})}
+ else for(let w=wkStart(R.a);w<R.b;w=new Date(w.getFullYear(),w.getMonth(),w.getDate()+7)){const v=w<R.a?R.a:w;bk.push({l:`${v.getDate()} ${MO[v.getMonth()]}`,a:w,b:new Date(w.getFullYear(),w.getMonth(),w.getDate()+7)})}
+ for(const k of bk){const ss=A.ss.filter(s=>{const d=pymd(s.date);return d>=k.a&&d<k.b});k.n=ss.length;k.vol=ss.reduce((a,s)=>a+stt(s).vol,0);k.sets=ss.reduce((a,s)=>a+stt(s).sets,0)}
+ /* muscles */
+ const mus={},pmus={};for(const s of A.ss){const m=stt(s).mus;for(const k in m)mus[k]=(mus[k]||0)+m[k]}
+ for(const s of B.ss){const m=stt(s).mus;for(const k in m)pmus[k]=(pmus[k]||0)+m[k]}
+ const pdaysB=Math.max(1,Math.round((pEnd-R.p[0])/864e5));const pwks=Math.max(1,pdaysB/7);
+ /* exercises */
+ const exm={};
+ for(const s of A.ss)for(const e of s.entries||[]){const ds=e.sets.filter(x=>x.done&&!x.warm);if(!ds.length)continue;
+  const X=exm[e.exId]=exm[e.exId]||{id:e.exId,name:e.name,kind:e.kind,muscle:e.muscle,equip:e.equip,n:0,sets:0,reps:0,vol:0,min:0,km:0,pts:[],top:null,bestR:0,bestT:0,last:null};
+  X.n++;
+  if(e.kind==='cardio'){for(const x of ds){X.min+=+x.min||0;X.km+=+x.km||0}continue}
+  X.sets+=ds.length;X.reps+=ds.reduce((a,x)=>a+(+x.r||0),0);if(e.kind!=='time')X.vol+=ds.reduce((a,x)=>a+(+x.w||0)*(+x.r||0),0);
+  let lt=null;for(const x of ds){if(e.kind==='time'){X.bestT=Math.max(X.bestT,+x.r||0);continue}X.bestR=Math.max(X.bestR,+x.r||0);
+   if(+x.w>0){if(!X.top||+x.w>X.top.w||(+x.w===X.top.w&&+x.r>X.top.r))X.top={w:+x.w,r:+x.r,d:s.date};if(!lt||+x.w>lt.w||(+x.w===lt.w&&+x.r>lt.r))lt={w:+x.w,r:+x.r,d:s.date}}}
+  if(lt)X.last=lt;const{b}=bestOf(e);if(b)X.pts.push({d:s.date,e1:Math.round(b*10)/10})}
+ const exs=Object.values(exm);
+ for(const X of exs){if(!X.pts.length)continue;X.best=Math.max(...X.pts.map(p=>p.e1));let pb=0,ab=0;
+  for(const s of ALL){if(s.start>=+R.a)break;const inB=pymd(s.date)>=R.p[0];for(const e of s.entries||[])if(e.exId===X.id){const{b}=bestOf(e);if(b){ab=Math.max(ab,b);if(inB)pb=Math.max(pb,b)}}}
+  X.ref=pb||ab||0;X.refKind=pb?'prev':ab?'old':'';
+  const base=X.ref||X.pts[0].e1;X.chg=base?(X.best-base)/base:0;
+  X.status=!X.ref&&X.pts.length<2?'new':X.chg>.005?'up':X.chg<-.03?'down':'flat'}
+ /* balance: working sets per week for the six movement patterns */
+ const bal={};BAL.forEach(([k])=>bal[k]=0);for(const s of A.ss)for(const e of s.entries||[]){const k=balKey(e);if(k)bal[k]+=e.sets.filter(x=>isWork(e,x)).length}
+ for(const k in bal)bal[k]=Math.round(bal[k]/wks*10)/10;
+ /* recovery: sessions that worked a muscle again before it was half recovered, by Atlas's estimate */
+ const under=[];
+ for(const s of A.ss){const m=stt(s).mus;for(const k in m){if(k==='Cardio'||m[k]<2)continue;let prev=null;
+   for(let i=ALL.length-1;i>=0;i--){const p=ALL[i];if(p.start>=s.start||p.id===s.id)continue;if(s.start-(p.end||p.start)>7*864e5)break;if((stt(p).mus[k]||0)>0){prev=p;break}}
+   if(!prev)continue;const need=Math.min(96,24+6*stt(prev).mus[k]);const hrs=(s.start-(prev.end||prev.start))/36e5;if(hrs>=0&&hrs/need<.5)under.push({d:s.date,name:s.name,m:k,pc:Math.round(hrs/need*100)})}}
+ /* milestones, strength score, body */
+ const MD=mileData();const miles=MIL.flatMap(([k,,ts,lab])=>ts.filter(t=>MD.got[k+t]&&inP(MD.got[k+t])).map(t=>({d:MD.got[k+t],t:lab(t)}))).sort((a,b)=>a.d<b.d?-1:1);
+ const wmiles=Object.entries(MD.lifts).filter(([,v])=>inP(v.d)).map(([n,v])=>({n,t:v.t,d:v.d}));
+ const lastDay=ymd(new Date(end-864e5)),dayBefore=ymd(new Date(R.a.getFullYear(),R.a.getMonth(),R.a.getDate()-1));
+ const sc1=S.body.entries.length?scoreAt(lastDay):null,sc0=S.body.entries.length?scoreAt(dayBefore):null;
+ const be=[...S.body.entries].sort((a,b)=>a.d<b.d?-1:1).filter(x=>inP(x.d));const ms=measList().filter(x=>inP(x.d));
+ const cardio={min:exs.reduce((a,X)=>a+X.min,0),km:exs.reduce((a,X)=>a+X.km,0)};
+ return{R,A,B,a0,pEnd,end,part,days,wks,pwks,ALL,stt,dur,planned,wdP,wdD,byR,other,bk,mus,pmus,exs,bal,under,miles,wmiles,sc0,sc1,be,ms,cardio}}
+
+/* what the numbers say, and what to do next: plain rules, no AI */
+function repAnalysis(D){
+ const{R,A,B}=D;const out=[];const prevL=D.part?`the same days last ${R.kind}`:R.kind==='month'?'the month before':'the year before';
+ const pc=(x,y)=>y?`${x>=y?'up':'down'} ${Math.abs(Math.round((x-y)/y*100))}%`:'';
+ const pw=Math.round(A.n/D.wks*10)/10;
+ let t=`You finished ${A.n} workout${A.n===1?'':'s'} on ${A.days} day${A.days===1?'':'s'}, about ${nf(pw)} a week.`;
+ if(D.planned)t+=` Your weekly plan had ${D.planned} training day${D.planned===1?'':'s'} in this period, so you did ${Math.round(A.n/D.planned*100)}% of it.`;
+ if(B.n)t+=` That is ${A.n>=B.n?(A.n===B.n?'the same number as':`${A.n-B.n} more than`):`${B.n-A.n} fewer than`} ${prevL}.`;out.push(t);
+ if(A.vol||A.sets){let v=`You lifted ${ton(A.vol)} in ${Math.round(A.sets)} hard sets`;if(B.vol)v+=`, volume ${pc(A.vol,B.vol)} on ${prevL}`;v+='.';
+  const avT=A.n?A.ms/A.n:0,avD=A.n?D.dur(A.ss)/A.n:0;if(avD)v+=` An average workout took ${hm(avD)}, with ${hm(avT)} of sets and rest.`;out.push(v)}
+ const w=D.exs.filter(X=>X.pts.length);const up=w.filter(X=>X.status==='up').sort((a,b)=>b.chg-a.chg);const flat=w.filter(X=>X.status!=='up'&&X.status!=='new'&&X.pts.length>=3);
+ if(up.length)out.push(`Stronger on ${up.length} lift${up.length===1?'':'s'}. Biggest gains in estimated 1RM: ${up.slice(0,3).map(X=>`${X.name} +${Math.round(X.chg*100)}%`).join(', ')}.`);
+ if(flat.length)out.push(`No gain on ${flat.length} lift${flat.length===1?'':'s'} you did 3 times or more: ${flat.slice(0,4).map(X=>`${X.name} (${X.status==='down'?'down '+Math.abs(Math.round(X.chg*100))+'%':'no change'})`).join(', ')}.`);
+ const mw=RMAJ.map(m=>[m,(D.mus[m]||0)/D.wks]);const lo=mw.filter(x=>x[1]<10).sort((a,b)=>a[1]-b[1]);const hi=mw.filter(x=>x[1]>20);
+ if(mw.some(x=>x[1]>0)){let m=`Per week, ${RMAJ.length-lo.length-hi.length} of ${RMAJ.length} main muscles got 10 to 20 hard sets.`;
+  if(lo.length)m+=` Under 10: ${lo.slice(0,6).map(([k,v])=>`${k} ${nf(Math.round(v*2)/2)}`).join(', ')}${lo.length>6?' and more':''}.`;if(hi.length)m+=` Over 20: ${hi.map(([k,v])=>`${k} ${nf(Math.round(v*2)/2)}`).join(', ')}.`;out.push(m)}
+ const b=D.bal,pull=b.hpull+b.vpull,push=b.hpush+b.vpush;
+ if(pull+push){const r=push?pull/push:9;out.push(`Pulling to pushing was ${push&&pull?nf(Math.round(r*10)/10)+' : 1':pull?'pulling only':'pushing only'}${r>=.75&&r<=1.5?', which is balanced':r<.75?', so pushing got more work':', so pulling got more work'}.`)}
+ if(D.under.length)out.push(`${D.under.length} time${D.under.length===1?'':'s'} a muscle was trained again before it was half recovered (Atlas's estimate), for example ${D.under.slice(0,2).map(u=>`${u.m} on ${sdate(u.d)}`).join(' and ')}.`);
+ if(D.be.length>1){const f=D.be[0],l=D.be[D.be.length-1];const c=Math.round((l.kg-f.kg)*10)/10;out.push(`Body weight went from ${nf(f.kg)} kg (${sdate(f.d)}) to ${nf(l.kg)} kg (${sdate(l.d)}), ${c>0?'+':''}${nf(c)} kg.`)}
+ return out}
+function repRecs(D){
+ const{R,A}=D;const nx=R.kind==='month'?'next month':'next year';const recs=[];
+ /* 1. consistency against the plan */
+ if(D.planned>=3){const r=A.n/D.planned;
+  if(r<.85){let worst=-1,gap=0;for(let i=0;i<7;i++){const g=D.wdP[i]-D.wdD[i];if(D.wdP[i]&&g>gap){gap=g;worst=i}}
+   recs.push({p:1,t:'Get back to your planned days',b:`You did ${A.n} of ${D.planned} planned workouts.${worst>=0?` ${WDL[worst]} was missed most (${D.wdD[worst]} of ${D.wdP[worst]}).`:''} Aim for every planned day ${nx}${worst>=0?`, or move the ${WDL[worst]} workout to a day that suits you better in My week`:''}.`})}
+  else recs.push({p:8,t:'Keep the same schedule',b:`You did ${A.n} of ${D.planned} planned workouts (${Math.round(r*100)}%). The plan works, so keep it ${nx}.`})}
+ /* 2. muscles that fell short */
+ const mw=RMAJ.map(m=>[m,(D.mus[m]||0)/D.wks]).filter(x=>x[1]<(R.kind==='month'?8:8)).sort((a,b)=>a[1]-b[1]).slice(0,3);
+ if(mw.length&&A.sets){const own=new Map();for(const r of S.prog.routines||[])for(const it of r.items||[]){const x=ex(it.exId);if(x&&!own.has(x.muscle))own.set(x.muscle,x.name)}
+  const pick=m=>own.get(m)||(Object.values(LIB).find(x=>x.muscle===m&&x.kind==='w')||{}).name||'';
+  recs.push({p:2,t:`Add sets for ${mw.map(x=>x[0]).join(', ')}`,b:`${mw.map(([m,v])=>`${m} got ${nf(Math.round(v*2)/2)} hard sets a week`).join(', ')}. Add 2 to 4 sets a week for each, aiming for about 10${mw.map(([m])=>pick(m)?`; for ${m}, ${pick(m)} works`:'').join('')}.`})}
+ const hi=RMAJ.map(m=>[m,(D.mus[m]||0)/D.wks]).filter(x=>x[1]>22);
+ if(hi.length)recs.push({p:5,t:`Trim ${hi.map(x=>x[0]).join(', ')}`,b:`${hi.map(([m,v])=>`${m} averaged ${nf(Math.round(v))} hard sets a week`).join(', ')}. Above about 20, extra sets add fatigue more than growth, so move 2 or 3 of them to a muscle that is short.`});
+ /* 3. lifts that stopped moving */
+ const st3=D.exs.filter(X=>X.pts.length>=3&&(X.status==='flat'||X.status==='down')).sort((a,b)=>b.sets-a.sets).slice(0,2);
+ for(const X of st3){const ar=X.sets?X.reps/X.sets:0;const rr=ar>=9?'a heavier range of 5 to 8 reps':ar&&ar<=6?'a lighter range of 8 to 12 reps':'a different rep range';
+  recs.push({p:3,t:`Change how you train ${X.name}`,b:`Its best estimated 1RM this ${R.kind} was ${nf(X.best)} kg, ${X.status==='down'?'below':'no better than'} ${X.refKind==='prev'?(R.kind==='month'?'the month before':'the year before'):'your earlier best'} (${nf(Math.round(X.ref*10)/10)} kg). Switch to ${rr} for 4 weeks, or take one lighter week and build back up.`})}
+ /* 4. movement balance */
+ const b=D.bal,pull=b.hpull+b.vpull,push=b.hpush+b.vpush;
+ if(push>=4&&pull/push<.75)recs.push({p:4,t:'Pull more',b:`You did ${nf(pull)} pulling sets a week against ${nf(push)} pushing sets. Add 3 to 4 sets of rows or pull-downs a week to bring this near 1 : 1, which is kinder to your shoulders.`});
+ else if(pull>=4&&push/pull<.6)recs.push({p:4,t:'Push a little more',b:`You did ${nf(push)} pushing sets a week against ${nf(pull)} pulling sets. Add 2 to 3 sets of presses a week to even it out.`});
+ if(b.squat>=3&&b.hinge/b.squat<.5)recs.push({p:4,t:'Add hip-hinge work',b:`Hinges (deadlifts, RDLs, hip thrusts, leg curls) got ${nf(b.hinge)} sets a week against ${nf(b.squat)} for squats and presses. Add 2 to 3 sets of a hinge a week for your hamstrings and glutes.`});
+ /* 5. recovery */
+ if(D.under.length>=2){const m=[...new Set(D.under.map(u=>u.m))].slice(0,3);recs.push({p:5,t:'Leave more time between hard days',b:`${m.join(', ')} ${m.length===1?'was':'were'} trained again before ${m.length===1?'it was':'they were'} half recovered ${D.under.length} times. Keep at least a day between workouts that hit the same muscles hard.`})}
+ /* 6. volume jump */
+ if(D.B.vol&&A.vol>D.B.vol*1.3&&A.n>=4)recs.push({p:6,t:'Hold your volume steady',b:`Volume rose ${Math.round((A.vol/D.B.vol-1)*100)}% on the ${R.kind} before. Keep it about the same ${nx} and let the weights go up instead.`});
+ /* 7. targets for the main lifts */
+ const main=D.exs.filter(X=>X.kind==='w'&&X.last&&X.status!=='flat'&&X.status!=='down').sort((a,b)=>b.sets-a.sets).slice(0,3);
+ if(main.length)recs.push({p:7,t:`Targets for ${nx}`,b:main.map(X=>{const st=stepFor(ex(X.id)||X);const w=X.last.w,r=X.last.r;return `${X.name}: last top set ${nf(w)} kg \u00d7 ${nf(r)}, next try ${nf(Math.round((w+st)*100)/100)} kg \u00d7 ${nf(r)} or ${nf(w)} kg \u00d7 ${nf(r+1)}`}).join('. ')+'.'});
+ if(!recs.length)recs.push({p:9,t:'Log a few more workouts',b:'There is not enough data yet for recommendations. Finish a few more workouts and make the report again.'});
+ return recs.sort((a,b)=>a.p-b.p).slice(0,5)}
+
+function repPDF(R){
+ const D=repData(R);if(!D.A.n)return null;const{A,B}=D;
+ const P=PDF();const M=42,TOP=50,BOT=54,CW=P.PW-2*M,AC=accHex();let y=0;
+ const title=R.kind==='month'?`${R.l} ${R.a.getFullYear()}`:R.l;
+ const np=()=>{P.page();y=TOP};const need=h=>{if(y+h>P.PH-BOT)np()};
+ const h2=t=>{need(70);y+=14;P.text(M,y,t,{size:14,bold:true});y+=6;P.rect(M,y,CW,1.2,AC);y+=16};
+ const h3=t=>{need(50);y+=4;P.text(M,y,t,{size:10.5,bold:true,color:'#333333'});y+=13};
+ const para=(t,o={})=>{const sz=o.size||9.2,lh=sz*1.42;for(const l of P.wrap(t,CW-(o.ind||0),sz,o.bold)){need(lh);P.text(M+(o.ind||0),y,l,{size:sz,color:o.color||'#333333',bold:o.bold});y+=lh}y+=o.after??4};
+ const bullet=(t,lab)=>{const sz=9.2,lh=sz*1.42,ind=lab?16:12;const ls=P.wrap(t,CW-ind,sz);need(lh*Math.min(2,ls.length)+2);P.text(M+1,y,lab||'\u2022',{size:sz,bold:true,color:AC});for(const l of ls){need(lh);P.text(M+ind,y,l,{size:sz,color:'#222222'});y+=lh}y+=3};
+ const table=(cols,rows,o={})=>{const sz=o.size||8.4,rh=sz*1.9;const xs=[];let x=M;for(const c of cols){xs.push(x);x+=c.w*CW}
+  const cell=(i,v,yy,b,col)=>{const c=cols[i],w=c.w*CW;P.text(c.al==='r'?xs[i]+w-4:xs[i]+4,yy,P.fit(v,w-8,sz,b),{size:sz,bold:b,color:col,align:c.al==='r'?'right':'left'})};
+  const head=()=>{P.rect(M,y,CW,rh,'#eeeeee');cols.forEach((c,i)=>cell(i,c.t,y+rh*.65,true,'#444444'));y+=rh};
+  need(rh*2+4);head();
+  rows.forEach((r,ri)=>{if(y+rh>P.PH-BOT){np();head()}if(ri%2)P.rect(M,y,CW,rh,'#f8f8f8');
+   r.forEach((v,i)=>{const o2=v&&typeof v==='object'?v:{t:v};cell(i,o2.t??'',y+rh*.65,!!o2.b,o2.c||'#1a1a1a')});y+=rh});
+  P.line(M,y,M+CW,y,'#d0d0d0',.5);y+=12};
+ const hbars=(items,o={})=>{const LW=o.lw||112,VW=o.vw||78,BW=CW-LW-VW-6;const mx=Math.max(1e-9,o.max||0,...items.map(i=>Math.max(i.v,i.pv||0)));
+  need(Math.min(items.length,3)*17+8);
+  for(const it of items){need(17);P.text(M,y+9,P.fit(it.l,LW-6,8.8),{size:8.8,color:'#333333'});P.rect(M+LW,y+2,BW,8,'#eeeeee');
+   P.rect(M+LW,y+2,Math.max(.6,BW*Math.min(it.v,mx)/mx),8,it.c||AC);if(it.pv!=null&&it.pv>0)P.rect(M+LW,y+11.5,Math.max(.6,BW*Math.min(it.pv,mx)/mx),2,'#9a9a9a');
+   for(const m of o.marks||[])if(m<mx){const x=M+LW+BW*m/mx;P.line(x,y,x,y+14,'#777777',.5)}
+   P.text(M+CW,y+9,it.vt,{size:8.8,bold:true,align:'right'});y+=17}
+  y+=5;if(o.leg)para(o.leg,{size:7.8,color:'#777777'});else y+=4};
+ const vbars=cols=>{const H=100;need(H+36);const top=y+8,n=cols.length,gap=n>8?4:8,bw=(CW-gap*(n-1))/n;const mx=Math.max(1e-9,...cols.map(c=>c.v));
+  P.line(M,top+H,M+CW,top+H,'#bbbbbb',.6);
+  cols.forEach((c,i)=>{const x=M+i*(bw+gap),h=H*c.v/mx;if(c.v>0)P.rect(x,top+H-h,bw,h,AC);if(c.vt)P.text(x+bw/2,top+H-h-4,c.vt,{size:7.4,align:'center',color:'#333333'});
+   P.text(x+bw/2,top+H+11,c.l,{size:7.4,align:'center',color:'#666666'});if(c.sub)P.text(x+bw/2,top+H+21,c.sub,{size:7,align:'center',color:'#888888'})});y=top+H+32};
+ const chg=(x,y0,inv)=>{if(!y0)return x?{t:'new',c:'#777777'}:{t:'',c:'#777777'};const d=Math.round((x-y0)/y0*100);return{t:`${d>0?'+':''}${d}%`,c:d===0?'#777777':(d>0)!==!!inv?'#2e7d4f':'#b03a2e'}};
+ const e1s=v=>v?nf(Math.round(v*10)/10)+' kg':'';
+ /* ---- page 1: title and summary ---- */
+ np();P.rect(0,0,P.PW,8,AC);
+ P.text(M,y+2,'ATLAS TRAINING REPORT',{size:9,bold:true,color:AC});y+=30;P.text(M,y,title,{size:28,bold:true});y+=20;
+ const last=new Date(D.end-864e5);P.text(M,y,`${R.a.getDate()} ${MO[R.a.getMonth()]} to ${ldate(last)}${D.part?' (so far)':''}${D.a0>R.a?`  \u00b7  first workout ${sdate(ymd(D.a0))}`:''}  \u00b7  made ${ldate(new Date())}`,{size:9.5,color:'#666666'});y+=22;
+ const tiles=[[String(A.n),'workouts'],[hm(A.ms),'training time'],[ton(A.vol),'volume lifted'],[String(A.recs.length),A.recs.length===1?'new record':'new records']];
+ const tw=(CW-3*8)/4;tiles.forEach(([v,l],i)=>{const x=M+i*(tw+8);P.rect(x,y,tw,54,'#f3f3f3');P.rect(x,y,3,54,AC);P.text(x+12,y+26,P.fit(v,tw-18,17,true),{size:17,bold:true});P.text(x+12,y+42,l,{size:8.4,color:'#666666'})});y+=70;
+ const prevL=(R.kind==='month'?MOL[R.p[0].getMonth()]:String(R.p[0].getFullYear()))+(D.part?` 1 to ${new Date(D.pEnd-864e5).getDate()}${R.kind==='year'?' '+MO[new Date(D.pEnd-864e5).getMonth()]:''}`:'');
+ h2('Summary');
+ const avD=A.n?D.dur(A.ss)/A.n:0,avB=B.n?D.dur(B.ss)/B.n:0;
+ table([{t:'',w:.4},{t:title,w:.22,al:'r'},{t:prevL,w:.22,al:'r'},{t:'Change',w:.16,al:'r'}],[
+  ['Workouts',A.n,B.n,chg(A.n,B.n)],['Training days',A.days,B.days,chg(A.days,B.days)],['Workouts per week',nf(Math.round(A.n/D.wks*10)/10),nf(Math.round(B.n/D.pwks*10)/10),chg(A.n/D.wks,B.n/D.pwks)],
+  ['Time in the gym',hm(D.dur(A.ss)),B.n?hm(D.dur(B.ss)):'',chg(D.dur(A.ss),D.dur(B.ss))],['Training time (sets and rest)',hm(A.ms),B.n?hm(B.ms):'',chg(A.ms,B.ms)],
+  ['Average workout',hm(avD),B.n?hm(avB):'',chg(avD,avB)],['Hard sets',Math.round(A.sets),Math.round(B.sets),chg(A.sets,B.sets)],['Volume lifted',ton(A.vol),B.vol?ton(B.vol):'',chg(A.vol,B.vol)],
+  ...(D.cardio.min?[['Cardio',`${hm(D.cardio.min*6e4)}${D.cardio.km?`, ${nf(Math.round(D.cardio.km*10)/10)} km`:''}`,'','']]:[]),
+  ['New records',A.recs.length,B.recs.length,'']]);
+ if(D.part||D.a0>R.a)para(`${D.part?`This ${R.kind} is not over yet. `:''}Weekly figures and planned days count the ${D.days} day${D.days===1?'':'s'} from ${D.a0>R.a?'your first workout in Atlas':'the start of the '+R.kind} to ${D.part?'today':'the end of the '+R.kind}.`,{size:8,color:'#777777'});
+ h3('In short');for(const t of repAnalysis(D).slice(0,3))bullet(t);
+ /* ---- results ---- */
+ h2('Results');
+ h3('Personal records');
+ if(A.recs.length&&A.recs.length<=20)table([{t:'Date',w:.16},{t:'Exercise',w:.5},{t:'Record',w:.34,al:'r'}],A.recs.map(r=>[sdate(r.d),r.name,{t:r.t,b:true,c:'#9a6b12'}]));
+ else if(A.recs.length){const g={};for(const r of A.recs)(g[r.name]=g[r.name]||[]).push(r);const X=n=>D.exs.find(x=>x.name===n)||{};
+  para(`${A.recs.length} records on ${Object.keys(g).length} exercises. Each row shows how many records and where the exercise ended up.`);
+  table([{t:'Exercise',w:.36},{t:'Records',w:.12,al:'r'},{t:'Best est. 1RM',w:.18,al:'r'},{t:'Heaviest set',w:.18,al:'r'},{t:'Last record',w:.16,al:'r'}],Object.entries(g).sort((a,b)=>b[1].length-a[1].length).map(([n,rs])=>{const x=X(n);return[n,rs.length,{t:e1s(x.best),b:true,c:'#9a6b12'},x.top?`${nf(x.top.w)} \u00d7 ${nf(x.top.r)}`:'',sdate(rs[rs.length-1].d)]}))}
+ else para('No new records in this period.');
+ if(D.miles.length||D.wmiles.length){h3('Milestones reached');for(const m of D.miles)bullet(`${m.t}, ${sdate(m.d)}`);for(const m of D.wmiles)bullet(`${m.n}: passed ${m.t} kg, ${sdate(m.d)}`)}
+ h3('Strength score');
+ if(!S.body.entries.length)para('Log your body weight under Progress > Body to get a strength score in the report.');
+ else if(!D.sc1)para('No score for this period: it needs presses, rows, pull-downs, squats or hinges with weight.');
+ else{para(`${D.sc1.all} out of 100 at the end of the period${D.sc0?`, against ${D.sc0.all} at the start (${D.sc1.all-D.sc0.all>0?'+':''}${D.sc1.all-D.sc0.all})`:''}. Each movement uses your best estimated 1RM over the 8 weeks before, against your body weight (${nf(D.sc1.bw.kg)} kg). It is Atlas's own measure, not a published standard.`);
+  table([{t:'Movement',w:.26},{t:'Based on',w:.4},{t:'Est. 1RM',w:.14,al:'r'},{t:'Score',w:.1,al:'r'},{t:'Start',w:.1,al:'r'}],SPAT.map(([k,l])=>{const v=D.sc1.best[k],v0=D.sc0&&D.sc0.best[k];return[l,v?v.name:{t:'not logged',c:'#888888'},v?v.e1+' kg':'',v?{t:String(v.sc),b:true}:'',v0?String(v0.sc):'']}))}
+ h3('Body');
+ if(D.be.length){const f=D.be[0],l=D.be[D.be.length-1];const lo=Math.min(...D.be.map(x=>+x.kg)),hi=Math.max(...D.be.map(x=>+x.kg));
+  para(`Body weight: ${nf(f.kg)} kg on ${sdate(f.d)}${D.be.length>1?` to ${nf(l.kg)} kg on ${sdate(l.d)} (${l.kg-f.kg>0?'+':''}${nf(Math.round((l.kg-f.kg)*10)/10)} kg)`:''}. ${D.be.length} weigh-in${D.be.length===1?'':'s'}, lowest ${nf(lo)} kg, highest ${nf(hi)} kg.`)}
+ else para('No body weight logged in this period.');
+ if(D.ms.length){const f=D.ms[0],l=D.ms[D.ms.length-1];const MK=[['waist','Waist'],['chest','Chest'],['arm','Arm'],['thigh','Thigh'],['hips','Hips'],['neck','Neck']].filter(([k])=>D.ms.some(x=>+x[k]>0));
+  if(MK.length)table([{t:'Measurement',w:.34},{t:sdate(f.d),w:.22,al:'r'},{t:D.ms.length>1?sdate(l.d):'',w:.22,al:'r'},{t:'Change',w:.22,al:'r'}],MK.map(([k,lab])=>{const a=+f[k]||0,b=+l[k]||0;return[lab,a?nf(a)+' cm':'',D.ms.length>1&&b?nf(b)+' cm':'',D.ms.length>1&&a&&b?`${b-a>0?'+':''}${nf(Math.round((b-a)*10)/10)} cm`:'']}))}
+ /* ---- analysis ---- */
+ h2('Analysis');
+ h3('What the numbers say');for(const t of repAnalysis(D))bullet(t);
+ h3(R.kind==='month'?'Workouts and volume by week':'Workouts and volume by month');
+ vbars(D.bk.map(k=>({l:k.l,v:k.vol,vt:k.vol?ton(k.vol):'',sub:k.n?`${k.n} workout${k.n===1?'':'s'}`:''})));
+ h3('Plan and consistency');
+ if(D.planned){table([{t:'Workout',w:.4},{t:'Planned days',w:.3},{t:'Done',w:.15,al:'r'},{t:'Planned',w:.15,al:'r'}],[...D.byR.map(r=>[r.name,r.days.slice().sort((a,b)=>((a+6)%7)-((b+6)%7)).map(d=>WD[d]).join(', '),{t:String(r.n),b:true,c:r.n>=r.p?'#2e7d4f':'#1a1a1a'},r.p]),...(D.other.length?[['Other workouts','not on the plan',D.other.length,'']]:[])]);
+  para(`Planned days come from your current weekly plan. Done by weekday: ${[1,2,3,4,5,6,0].filter(i=>D.wdP[i]||D.wdD[i]).map(i=>`${WD[i]} ${D.wdD[i]}${D.wdP[i]?'/'+D.wdP[i]:''}`).join(', ')}.`,{size:8,color:'#777777'})}
+ else para('You have no planned days in My week, so the report cannot compare with a plan.');
+ h3('Hard sets per muscle group, per week');
+ const gw=Object.keys(MG).map((g,i)=>{const v=MG[g].reduce((a,m)=>a+(D.mus[m]||0),0)/D.wks,pv=MG[g].reduce((a,m)=>a+(D.pmus[m]||0),0)/D.pwks;return{l:g,v,pv:B.n?pv:null,vt:nf(Math.round(v*2)/2),c:MGC[i%MGC.length]}});
+ hbars(gw,{leg:`Weekly average. The thin grey line under each bar is ${prevL}. Secondary muscles count as half a set.`});
+ h3('Hard sets per muscle, per week');
+ const mrows=MUS.filter(m=>m!=='Cardio'&&(D.mus[m]||RMAJ.includes(m))).map(m=>{const v=(D.mus[m]||0)/D.wks;return{l:m,v,vt:nf(Math.round(v*2)/2),c:v<10?'#a8a8a8':v>20?'#d08a1e':AC}}).sort((a,b)=>b.v-a.v);
+ hbars(mrows,{max:Math.max(24,...mrows.map(x=>x.v)),marks:[10,20],leg:'The lines mark 10 and 20 sets a week. Blue is in that range, grey is under it, amber is over it.'});
+ h3('Movement balance, working sets per week');
+ table([{t:'Pattern',w:.7},{t:'Sets a week',w:.3,al:'r'}],BAL.map(([k,l])=>[l,nf(D.bal[k])]),{size:8.4});
+ const ex2=D.exs.filter(X=>X.kind!=='cardio').sort((a,b)=>b.sets-a.sets);
+ if(ex2.length){h3('Exercise by exercise');
+  table([{t:'Exercise',w:.29},{t:'Days',w:.07,al:'r'},{t:'Sets',w:.07,al:'r'},{t:'Reps',w:.08,al:'r'},{t:'Volume',w:.11,al:'r'},{t:'Best set',w:.13,al:'r'},{t:'Est. 1RM',w:.12,al:'r'},{t:'vs before',w:.13,al:'r'}],
+   ex2.map(X=>{const bs=X.kind==='time'?(X.bestT?nf(X.bestT)+' s':''):X.top?`${nf(X.top.w)} \u00d7 ${nf(X.top.r)}`:X.bestR?`${nf(X.bestR)} reps`:'';
+    const st=X.status==='new'?{t:'new',c:'#777777'}:X.pts.length?{t:`${X.chg>0?'+':''}${Math.round(X.chg*100)}%`,c:X.status==='up'?'#2e7d4f':X.status==='down'?'#b03a2e':'#777777',b:X.status==='up'}:{t:''};
+    return[X.name,X.n,X.sets,Math.round(X.reps),X.vol?ton(X.vol):'',bs,e1s(X.best),st]}),{size:8});
+  para(`Best set is the heaviest set, with its reps. Est. 1RM uses the Epley formula with your reps in reserve. "vs before" compares the best est. 1RM with ${prevL}, or with your earlier best if you did not do it then.`,{size:8,color:'#777777'})}
+ const cx=D.exs.filter(X=>X.kind==='cardio');
+ if(cx.length){h3('Cardio');table([{t:'Exercise',w:.5},{t:'Days',w:.15,al:'r'},{t:'Time',w:.2,al:'r'},{t:'Distance',w:.15,al:'r'}],cx.map(X=>[X.name,X.n,hm(X.min*6e4),X.km?nf(Math.round(X.km*10)/10)+' km':'']))}
+ h3('Recovery');
+ if(D.under.length)table([{t:'Date',w:.18},{t:'Workout',w:.4},{t:'Muscle',w:.27},{t:'Recovered',w:.15,al:'r'}],D.under.slice(0,12).map(u=>[sdate(u.d),u.name,u.m,u.pc+'%']));
+ para(D.under.length?`Atlas counts about a day plus 6 hours for each hard set, up to 4 days, for a muscle to recover. These workouts started before the muscle was halfway there.${D.under.length>12?` Showing 12 of ${D.under.length}.`:''}`:'No workout hit a muscle hard before it was halfway recovered, by Atlas\'s estimate (about a day plus 6 hours for each hard set, up to 4 days).',{size:8.4,color:'#555555'});
+ /* ---- recommendations ---- */
+ h2(`Recommendations for ${R.kind==='month'?MOL[R.b.getMonth()]+' '+R.b.getFullYear():R.b.getFullYear()}`);
+ repRecs(D).forEach((r,i)=>{need(40);P.text(M,y,`${i+1}.`,{size:10,bold:true,color:AC});P.text(M+16,y,P.fit(r.t,CW-16,10,true),{size:10,bold:true});y+=13;para(r.b,{ind:16,after:7})});
+ para('These come from rules in Atlas applied to your logged workouts. They are suggestions, not medical advice. Go by how you feel too.',{size:8,color:'#777777'});
+ /* ---- every workout ---- */
+ h2('Every workout');
+ for(const s of A.ss){const st2=D.stt(s),tr=trainInfo(s).ms,du=Math.max(0,(s.end||s.start)-s.start);need(44);
+  P.rect(M,y,CW,17,'#f1f1f1');P.rect(M,y,3,17,AC);P.text(M+8,y+11.8,P.fit(`${fdate(s.date)}  \u00b7  ${s.name}`,CW*.52,9.4,true),{size:9.4,bold:true});
+  P.text(M+CW-6,y+11.8,`${hm(du)} in the gym \u00b7 ${hm(tr)} training \u00b7 ${Math.round(st2.sets)} sets${st2.vol?' \u00b7 '+ton(st2.vol):''}`,{size:7.9,color:'#555555',align:'right'});y+=27;
+  for(const e of s.entries||[]){const ds=e.sets.filter(x=>x.done);if(!ds.length)continue;
+   const txt=ds.map(x=>e.kind==='cardio'?[x.min&&nf(x.min)+' min',x.km&&nf(x.km)+' km',x.hr&&nf(x.hr)+' bpm'].filter(Boolean).join(', '):(x.warm?'W ':'')+(+x.w?(e.kind==='bw'?'+':'')+nf(x.w)+'\u00d7':'')+nf(x.r)+(e.kind==='time'?' s':'')+(effort(x)!=null?' @'+nf(effort(x)):'')).join('   ');
+   const ls=P.wrap(txt||'-',CW-168,8.4);need(11*Math.min(ls.length,2));P.text(M+8,y,P.fit(e.name,150,8.4,true),{size:8.4,bold:true,color:'#222222'});
+   ls.forEach((l,i)=>{if(i)need(11);P.text(M+166,y,l,{size:8.4,color:'#333333'});y+=11});
+   if(e.note)para(e.note,{ind:166,size:7.8,color:'#777777',after:1})}
+  if(s.note)para('Note: '+s.note,{ind:8,size:7.8,color:'#777777',after:1});y+=8}
+ para('W is a warm-up set (left out of volume and records). @ is reps in reserve. Bodyweight exercises show added weight with +.',{size:7.8,color:'#777777'});
+ /* footer on every page */
+ const n=P.count();for(let i=0;i<n;i++){P.at(i);P.line(M,P.PH-34,M+CW,P.PH-34,'#dddddd',.5);P.text(M,P.PH-22,`Atlas \u00b7 ${title} report`,{size:7.8,color:'#888888'});P.text(M+CW,P.PH-22,`Page ${i+1} of ${n}`,{size:7.8,color:'#888888',align:'right'})}
+ return{bytes:P.out(`Atlas training report, ${title}`),pages:n,title}}
+function showPDF(R){let r=null;try{r=repPDF(R)}catch(e){console.error(e)}
+ if(!r){toast("Couldn't make the PDF");return}
+ const name=`atlas-report-${r.title.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.pdf`;const f=new File([r.bytes],name,{type:'application/pdf'});
+ const m=$('#modal');m.innerHTML=`<div class="modal"><div><h3 style="margin:0 0 6px">${esc(r.title)} report is ready</h3><p class="mut">A PDF of ${r.pages} page${r.pages===1?'':'s'}: summary, results, analysis, recommendations for next ${R.kind==='month'?'month':'year'} and every workout with its sets.</p><p class="mut" style="margin-top:6px">Share it, or pick Save to Files in the share sheet.</p><div class="acts"><button class="btn" data-m="no">Close</button><button class="btn pri" data-m="share">Share or save</button></div></div></div>`;
+ m.onclick=ev=>{const b=ev.target.closest('[data-m]');if(!b&&ev.target.classList.contains('modal')){m.innerHTML='';return}if(!b)return;
+  if(b.dataset.m==='no'){m.innerHTML='';return}
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:`Atlas report, ${r.title}`}).then(()=>{m.innerHTML=''}).catch(()=>{});return}}catch(e){}
+  try{const o=URL.createObjectURL(f);const a=document.createElement('a');a.href=o;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(o),8000);toast('PDF saved')}catch(e){toast("Couldn't save the PDF")}}}
 
 /* ---------- milestones ---------- */
 const MIL=[['w','Workouts',[1,10,25,50,100,150,200,300,500],v=>`${v} workout${v===1?'':'s'}`],
@@ -1729,6 +2007,7 @@ main.addEventListener('click',ev=>{
   case 'gorec':go('train');return;
   case 'recm':{S.recSel=S.recSel===id?null:id;document.querySelectorAll('#main [data-a="recm"]').forEach(g=>g.classList.toggle('sel',g.dataset.id===S.recSel));const c=$('#rccap');if(c)c.innerHTML=recCap(recovery());return}
   case 'repk':S.repK=id;render();return;
+  case 'reppdf':showPDF(repSel());return;
   case 'repshare':{const R=repSel();showShare(reportCanvas(R),`atlas-${R.kind}-${R.k==='m0'||R.k==='m1'?MO[R.a.getMonth()].toLowerCase()+'-'+R.a.getFullYear():R.l}.png`,'Training report picture');return}
   case 'msk':S.measK=id;render();return;
   case 'mssave':{const d=$('#msd').value||ymd(new Date());const o={d};let n=0;for(const[f]of MEAS){const v=num($('#ms-'+f).value);if(v!==''&&v>5&&v<300){o[f]=v;n++}}

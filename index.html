@@ -661,7 +661,14 @@ function renderRest(){
 $('#restbar').addEventListener('click',ev=>{const b=ev.target.closest('[data-r]');if(!b||!S.cur||!S.cur.restRun)return;const r=S.cur.restRun;
  if(b.dataset.r==='x')stopRest(false);else{r.e=Math.max(Date.now()+1000,r.e+(b.dataset.r==='+'?15000:-15000));saveCurSoon();renderRest()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;if(S.cur&&S.cur.restRun){if(Date.now()>=S.cur.restRun.e)stopRest(true);else if(st().sound)wakeOn()}});
+/* a live workout with ticked sets and nothing new for 3 hours is finished for you, at the time of its last set */
+let acT=0;function autoClose(){const s=S.cur;if(!s||s.status!=='active'||s.edit)return;let last=0;for(const e of s.entries||[])for(const x of e.sets)if(x.done&&+x.t>last)last=+x.t;
+ if(!last||Date.now()-Math.max(last,s.mark||0)<3*36e5)return;clearTimeout(tCur);delete s.restRun;s.end=Math.max(last,s.start)+6e4;s.status='done';s.auto=true;
+ s.entries=s.entries.map(e=>Object.assign(e,{sets:e.sets.filter(x=>x.done)})).filter(e=>e.sets.length);s.sum=summarize(s);S.cur=null;S.menu=null;saveSess(s);wakeOff();render();
+ toast(`${s.name} was left open, so Atlas finished it at ${pad(new Date(s.end).getHours())}:${pad(new Date(s.end).getMinutes())}`)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')autoClose()});
 setInterval(()=>{
+ if(Date.now()-acT>6e4){acT=Date.now();autoClose()}
  if(S.cur&&S.cur.restRun&&Date.now()>=S.cur.restRun.e)stopRest(true);
  if(S.cur&&S.cur.restRun)renderRest();
  const el=$('#elapsed');if(el&&S.cur&&!S.cur.edit)el.textContent=headClock(S.cur);
@@ -1093,7 +1100,7 @@ function recHTML(){const R=recovery();
 
 /* ---------- movement balance: weekly sets for six movement patterns, as a radar ---------- */
 const BAL=[['vpush','Vertical push'],['hpush','Horizontal push'],['squat','Squat (knee)'],['vpull','Vertical pull'],['hpull','Horizontal pull'],['hinge','Hinge (hip)']];
-const BALK={hpress:'hpush',fly:'hpush',dip:'hpush',vpress:'vpush',row:'hpull',rear:'hpull',vpull:'vpull',squat:'squat',lunge:'squat',lpress:'squat',lext:'squat',hinge:'hinge',thrust:'hinge',lcurl:'hinge'};
+const BALK={hpress:'hpush',dip:'hpush',vpress:'vpush',row:'hpull',vpull:'vpull',squat:'squat',lunge:'squat',lpress:'squat',hinge:'hinge',thrust:'hinge'};
 const balKey=e=>BALK[iconKey(e)]||'';
 function balData(off){const c={};BAL.forEach(([k])=>c[k]=0);let n=0;
  for(let o=off-3;o<=off;o++){const d=weekData(o);if(d.ss.length)n++;for(const s of d.ss)for(const e of s.entries||[]){const k=balKey(e);if(k)c[k]+=e.sets.filter(x=>isWork(e,x)).length}}
@@ -1109,17 +1116,13 @@ function radarSVG(c){
  g+=BAL.map(([k,l],i)=>{const[x,y]=pt(i,1.17);const an=Math.abs(x-cx)<5?'middle':x>cx?'start':'end';const dy=y<cy-60?-6:y>cy+60?14:4;
   return `<text x="${x.toFixed(1)}" y="${(y+dy).toFixed(1)}" text-anchor="${an}">${esc(l)}</text><text class="v" x="${x.toFixed(1)}" y="${(y+dy+14).toFixed(1)}" text-anchor="${an}">${esc(nf(c[k]))}</text>`}).join('');
  return `<svg class="rad" viewBox="0 0 ${W} ${H}" role="img" aria-label="Sets per week by movement pattern">${g}</svg>`}
-function ratioRow(name,a,b,la,lb){
- if(!a&&!b)return `<tr><td>${esc(name)}</td><td class="n mut">none logged</td></tr>`;
- const r=b?a/b:Infinity;const t=!b?`only ${la}`:!a?`only ${lb}`:`${nf(Math.round(r*10)/10)} : 1`;
- const big=r>1?r:1/r;const lean=r>1?la:lb;
- const v=big<=1.5?'<span class="up">balanced</span>':big<3?`<span class="pr">leans to ${esc(lean)}</span>`:`<span class="down">mostly ${esc(lean)}</span>`;
- return `<tr><td>${esc(name)}</td><td class="n">${esc(t)}</td><td class="n">${v}</td></tr>`}
+function ratioRow(name,a,b,la,lb){const v=balVerdict(a,b,la,lb);if(!v.r&&!v.k)return `<tr><td>${esc(name)}</td><td class="n mut">none logged</td></tr>`;
+ return `<tr><td>${esc(name)}</td><td class="n">${esc(v.r)}</td><td class="n"><span class="${['up','pr','down'][v.k]}">${esc(v.t)}</span></td></tr>`}
 function balHTML(){const{c,n}=balData(S.wk);
  let h=`<h3>Movement balance</h3>`;
  if(!n)return h+`<p class="mut">Log a few workouts to see how your pushing, pulling, squatting and hinging compare.</p>`;
- h+=radarSVG(c)+`<table style="margin-top:4px">${ratioRow('Rows to flat presses',c.hpull,c.hpush,'rows','presses')}${ratioRow('Pull-downs to overhead presses',c.vpull,c.vpush,'pull-downs','overhead presses')}${ratioRow('Hinges to squats',c.hinge,c.squat,'hinges','squats')}</table>
- <p class="mut" style="margin-top:8px">Average working sets per week over the ${n===1?'week':n+' weeks'} up to ${S.wk===0?'this week':'the week shown'}. A ratio near 1 : 1 is balanced. Arm, shoulder-raise and core work are left out.</p>`;
+ h+=radarSVG(c)+`<table style="margin-top:4px">${ratioRow('Rows to chest presses',c.hpull,c.hpush,'rows','presses')}${ratioRow('Pull-downs to overhead presses',c.vpull,c.vpush,'pull-downs','overhead presses')}${ratioRow('Hinges to squats',c.hinge,c.squat,'hinges','squats')}</table>
+ <p class="mut" style="margin-top:8px">Average working sets per week over the ${n===1?'week':n+' weeks'} up to ${S.wk===0?'this week':'the week shown'}. Between 0.7 and 1.5 : 1 is balanced. Only compound lifts count: flyes, rear-delt work, leg extensions and curls, arm, shoulder-raise and core work are left out.</p>`;
  return h}
 
 /* ---------- best weight for each rep count ---------- */
@@ -1341,9 +1344,21 @@ function PDF(){
    const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i)&255;return u}};
  return P}
 
-/* the numbers behind the report: everything comes from finished sessions, the weekly plan, body weight and measurements */
+/* the numbers behind the report: everything comes from finished sessions, the weekly plan, injuries and breaks, body weight and measurements */
 const RMAJ=['Chest','Lats','Upper back','Side delts','Rear delts','Biceps','Triceps','Quads','Hamstrings','Glutes','Calves','Abs'];
 const ldate=d=>`${d.getDate()} ${MO[d.getMonth()]} ${d.getFullYear()}`;
+/* a session left running (over 4 h) gets its time from its sets instead */
+const SMAX=4*36e5;
+function sessDur(s){const raw=Math.max(0,(s.end||s.start)-s.start);if(raw<=SMAX)return{ms:raw,est:false};
+ let last=0;for(const e of s.entries||[])for(const x of e.sets)if(x.done&&+x.t>last)last=+x.t;
+ if(last>s.start&&last-s.start<=SMAX)return{ms:last-s.start+2*6e4,est:true,raw};return{ms:trainInfo(s).ms+10*6e4,est:true,raw}}
+/* one ratio, one verdict: judged on the ratio as shown, to one decimal */
+function balVerdict(a,b,la,lb){if(!a&&!b)return{t:'none logged',k:0};if(!b)return{t:`only ${la}`,k:2,r:'only '+la};if(!a)return{t:`only ${lb}`,k:2,r:'only '+lb};
+ const r=Math.round(a/b*10)/10;const lean=r>1?la:lb;const big=r>=1?r:1/Math.max(r,.1);
+ return{r:`${nf(r)} : 1`,v:r,t:r>=.7&&r<=1.5?'balanced':big<=2.5?`leans to ${lean}`:`mostly ${lean}`,k:r>=.7&&r<=1.5?0:big<=2.5?1:2}}
+/* routine type from its exercises: upper, lower, full body or cardio */
+function rType(r){let lo=0,up=0,ca=0;for(const it of r.items||[]){const x=ex(it.exId);if(!x)continue;if(x.muscle==='Cardio')ca++;else if(MG.Legs.includes(x.muscle))lo++;else if(!MG.Core.includes(x.muscle))up++}
+ const n=lo+up+ca;if(!n)return 'Other';if(ca>n/2)return 'Cardio';if(lo>=up*2&&lo)return 'Lower';if(up>=lo*2&&up)return 'Upper';return 'Full body'}
 function repData(R){
  const now=new Date();const tom=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
  const end=R.b<tom?R.b:tom;const part=R.b>tom;const ALL=done();const f0=ALL.length?pymd(ALL[0].date):R.a;const a0=f0>R.a?f0:R.a;
@@ -1352,112 +1367,162 @@ function repData(R){
  const A=perStats(R.a,R.b),B=perStats(R.p[0],pEnd);
  const inP=ds=>{const d=pymd(ds);return d>=R.a&&d<R.b};
  const SS=new Map();const stt=s=>{if(!SS.has(s.id))SS.set(s.id,sessStats(s));return SS.get(s.id)};
- const dur=ss=>ss.reduce((t,s)=>t+Math.max(0,(s.end||s.start)-s.start),0);
- /* plan: the current weekly plan laid over the days of the period */
- const rs=(S.prog.routines||[]).filter(r=>(r.days||[]).length);const pdays=new Set(rs.flatMap(r=>r.days));
- const wdP=Array(7).fill(0),wdD=Array(7).fill(0);let planned=0;
- for(let d=new Date(a0);d<end;d.setDate(d.getDate()+1))if(pdays.has(d.getDay())){planned++;wdP[d.getDay()]++}
- for(const s of A.ss)wdD[pymd(s.date).getDay()]++;
+ const dur=ss=>ss.reduce((t,s)=>t+sessDur(s).ms,0);const sEnd=s=>s.start+sessDur(s).ms;
+ const longS=A.ss.filter(s=>sessDur(s).est).map(s=>({d:s.date,name:s.name,raw:sessDur(s).raw,ms:sessDur(s).ms}));
+ /* injuries and breaks that touch the period */
+ const inj=pausesIn(ymd(a0),ymd(new Date(end-864e5)));
+ /* plan: each planned day of the current weekly plan, from the first workout on; a workout done up to 2 days either side counts for it */
+ const rs=(S.prog.routines||[]).filter(r=>(r.days||[]).length);
  const ofR=(s,r)=>s.rid===r.id||(!rs.some(x=>x.id===s.rid)&&s.name===r.name);
- const byR=rs.map(r=>{let p=0;for(let d=new Date(R.a);d<end;d.setDate(d.getDate()+1))if(r.days.includes(d.getDay()))p++;return{name:r.name,days:r.days,p,n:A.ss.filter(s=>ofR(s,r)).length}});
- const other=A.ss.filter(s=>!rs.some(r=>ofR(s,r)));
- /* buckets for the chart: weeks in a month, months in a year */
+ const plan=[];for(let d=new Date(a0);d<end;d.setDate(d.getDate()+1))for(const r of rs)if(r.days.includes(d.getDay())){const ds=ymd(d);const why=planExcuse(r,ds);plan.push({r,d:ds,t:+d,wd:d.getDay(),ex:why,m:null})}
+ const used=new Set();
+ for(const p of plan){let best=null,bd=9;for(const s of A.ss){if(used.has(s.id)||!ofR(s,p.r))continue;const dd=Math.abs(pymd(s.date)-p.t)/864e5;if(dd<=2.01&&dd<bd){bd=dd;best=s}}if(best){used.add(best.id);p.m=best}}
+ const live=plan.filter(p=>!p.ex);const planned=live.length,matched=live.filter(p=>p.m).length,excused=plan.filter(p=>p.ex&&!p.m).length;
+ const wdP=Array(7).fill(0),wdD=Array(7).fill(0);for(const p of live){wdP[p.wd]++;if(p.m)wdD[p.wd]++}
+ const byR=rs.map(r=>{const L=live.filter(p=>p.r===r);return{name:r.name,days:r.days,type:rType(r),p:L.length,n:L.filter(p=>p.m).length,exc:plan.filter(p=>p.r===r&&p.ex&&!p.m).length,late:L.filter(p=>p.m&&p.m.date!==p.d).length,all:A.ss.filter(s=>ofR(s,r)).length}});
+ const byT={};for(const r of byR){const t=byT[r.type]=byT[r.type]||{p:0,n:0};t.p+=r.p;t.n+=r.n}
+ const other=A.ss.filter(s=>!used.has(s.id));
+ /* planned against performed exercises, with swaps */
+ const perf=rs.map(r=>{const ss=A.ss.filter(s=>ofR(s,r));if(!ss.length)return null;const items=(r.items||[]).map(it=>({id:it.exId,name:(ex(it.exId)||{}).name||'Exercise',n:0}));const add={},sw={};
+  for(const s of ss){const ids=new Set();for(const e of s.entries||[]){if(!e.sets.some(x=>x.done&&!x.warm))continue;ids.add(e.exId);const it=items.find(i=>i.id===e.exId);
+    if(it){it.n++;continue}if(e.swappedFrom){const k=e.swappedFrom+'\u2192'+e.name;sw[k]=(sw[k]||0)+1}else add[e.name]=(add[e.name]||0)+1}}
+  return{name:r.name,n:ss.length,items,add:Object.entries(add),sw:Object.entries(sw).map(([k,n])=>{const[f,t]=k.split('\u2192');return{f,t,n}})}}).filter(Boolean);
+ /* buckets for the charts: weeks in a month, months in a year; a bucket cut short by the period is partial */
  const bk=[];if(R.kind==='year'){for(let i=0;i<12;i++)bk.push({l:MO[i],a:new Date(R.a.getFullYear(),i,1),b:new Date(R.a.getFullYear(),i+1,1)})}
  else for(let w=wkStart(R.a);w<R.b;w=new Date(w.getFullYear(),w.getMonth(),w.getDate()+7)){const v=w<R.a?R.a:w;bk.push({l:`${v.getDate()} ${MO[v.getMonth()]}`,a:w,b:new Date(w.getFullYear(),w.getMonth(),w.getDate()+7)})}
  for(const k of bk){const ss=A.ss.filter(s=>{const d=pymd(s.date);return d>=k.a&&d<k.b});k.n=ss.length;k.vol=ss.reduce((a,s)=>a+stt(s).vol,0);k.sets=ss.reduce((a,s)=>a+stt(s).sets,0);k.mus={};for(const s of ss){const m=stt(s).mus;for(const x in m)k.mus[x]=(k.mus[x]||0)+m[x]}
-  const ka=k.a<a0?a0:k.a,kb=k.b<end?k.b:end;k.p=0;k.days=Math.max(0,Math.round((kb-ka)/864e5));for(let d=new Date(ka);d<kb;d.setDate(d.getDate()+1))if(pdays.has(d.getDay()))k.p++}
- /* muscles */
- const mus={},pmus={};for(const s of A.ss){const m=stt(s).mus;for(const k in m)mus[k]=(mus[k]||0)+m[k]}
+  const ka=k.a<a0?a0:k.a,kb=k.b<end?k.b:end;k.days=Math.max(0,Math.round((kb-ka)/864e5));k.full=Math.round((k.b-k.a)/864e5);k.part=k.days>0&&k.days<k.full;
+  const kp=live.filter(p=>p.t>=+k.a&&p.t<+k.b);k.p=kp.length;k.pm=kp.filter(p=>p.m).length;if(k.part)k.l+='*'}
+ /* muscles, and when each group was last trained */
+ const mus={},pmus={},lastG={};for(const s of A.ss){const m=stt(s).mus;for(const k in m){mus[k]=(mus[k]||0)+m[k];for(const g in MG)if(MG[g].includes(k)&&m[k]>0&&(!lastG[g]||s.date>lastG[g]))lastG[g]=s.date}}
  for(const s of B.ss){const m=stt(s).mus;for(const k in m)pmus[k]=(pmus[k]||0)+m[k]}
  const pdaysB=Math.max(1,Math.round((pEnd-R.p[0])/864e5));const pwks=Math.max(1,pdaysB/7);
+ const gap=Object.keys(MG).filter(g=>lastG[g]&&(end-pymd(lastG[g]))/864e5>=10).map(g=>({g,d:lastG[g],v:MG[g].reduce((a,m)=>a+(mus[m]||0),0)/wks}));
  /* exercises */
  const exm={};
  for(const s of A.ss)for(const e of s.entries||[]){const ds=e.sets.filter(x=>x.done&&!x.warm);if(!ds.length)continue;
-  const X=exm[e.exId]=exm[e.exId]||{id:e.exId,name:e.name,kind:e.kind,muscle:e.muscle,equip:e.equip,n:0,sets:0,reps:0,vol:0,min:0,km:0,pts:[],top:null,bestR:0,bestT:0,last:null};
-  X.n++;
+  const X=exm[e.exId]=exm[e.exId]||{id:e.exId,name:e.name,kind:e.kind,muscle:e.muscle,sec:e.sec||[],equip:e.equip,n:0,sets:0,reps:0,vol:0,min:0,km:0,pts:[],top:null,bestR:0,bestT:0,last:null,tgt:e.target};
+  X.n++;X.tgt=e.target||X.tgt;
   if(e.kind==='cardio'){for(const x of ds){X.min+=+x.min||0;X.km+=+x.km||0}continue}
   X.sets+=ds.length;X.reps+=ds.reduce((a,x)=>a+(+x.r||0),0);if(e.kind!=='time')X.vol+=ds.reduce((a,x)=>a+(+x.w||0)*(+x.r||0),0);
   let lt=null;for(const x of ds){if(e.kind==='time'){X.bestT=Math.max(X.bestT,+x.r||0);continue}X.bestR=Math.max(X.bestR,+x.r||0);
-   if(+x.w>0){if(!X.top||+x.w>X.top.w||(+x.w===X.top.w&&+x.r>X.top.r))X.top={w:+x.w,r:+x.r,d:s.date};if(!lt||+x.w>lt.w||(+x.w===lt.w&&+x.r>lt.r))lt={w:+x.w,r:+x.r,d:s.date}}}
-  if(lt)X.last=lt;const{b}=bestOf(e);if(b)X.pts.push({d:s.date,e1:Math.round(b*10)/10})}
+   if(+x.w>0){if(!X.top||+x.w>X.top.w||(+x.w===X.top.w&&+x.r>X.top.r))X.top={w:+x.w,r:+x.r,d:s.date};if(!lt||+x.w>lt.w||(+x.w===lt.w&&+x.r>lt.r))lt={w:+x.w,r:+x.r,d:s.date,eff:effort(x)}}}
+  if(lt)X.last=lt;let bx=null,b=0;for(const x of ds){const v=(e.kind==='w'||(+x.w>0&&e.kind==='bw'))?sE1(x):0;if(v>b){b=v;bx=x}}if(b)X.pts.push({d:s.date,e1:Math.round(b*10)/10,r:+bx.r||0})}
  const exs=Object.values(exm);
- for(const X of exs){if(!X.pts.length)continue;X.best=Math.max(...X.pts.map(p=>p.e1));let pb=0,ab=0;
-  for(const s of ALL){if(s.start>=+R.a)break;const inB=pymd(s.date)>=R.p[0];for(const e of s.entries||[])if(e.exId===X.id){const{b}=bestOf(e);if(b){ab=Math.max(ab,b);if(inB)pb=Math.max(pb,b)}}}
-  X.ref=pb||ab||0;X.refKind=pb?'prev':ab?'old':'';
-  const base=X.ref||X.pts[0].e1;X.chg=base?(X.best-base)/base:0;
-  X.status=!X.ref&&X.pts.length<2?'new':X.chg>.005?'up':X.chg<-.03?'down':'flat'}
+ for(const X of exs){if(!X.pts.length)continue;X.best=Math.max(...X.pts.map(p=>p.e1));const bp=X.pts.find(p=>p.e1===X.best);X.conf=bp.r<=6?'high':bp.r<=10?'medium':'low';X.confR=bp.r;
+  let pb=0,ab=0;const hist=[];
+  for(const s of ALL){if(s.start>=+end)break;for(const e of s.entries||[])if(e.exId===X.id){const{b}=bestOf(e);if(!b)continue;hist.push({d:s.date,t:+pymd(s.date),e1:b});if(s.start<+R.a){ab=Math.max(ab,b);if(pymd(s.date)>=R.p[0])pb=Math.max(pb,b)}}}
+  X.prev=pb;X.old=ab;X.vsPrev=pb?(X.best-pb)/pb:null;
+  X.inCh=X.pts.length>1?(X.pts[X.pts.length-1].e1-X.pts[0].e1)/X.pts[0].e1:null;
+  X.status=X.vsPrev!=null?(X.vsPrev>.005?'up':X.vsPrev<-.03?'down':'flat'):X.inCh!=null?(X.inCh>.005?'up':X.inCh<-.03?'down':'flat'):'new';
+  /* plateau: judged over the last 6 weeks of history, only when it covers at least 4 weeks and 4 workouts */
+  const w0=+end-42*864e5;const win=hist.filter(h=>h.t>=w0);X.plat=null;
+  if(win.length>=4&&(win[win.length-1].t-win[0].t)>=28*864e5){const mid=(win[0].t+win[win.length-1].t)/2;const f=Math.max(...win.filter(h=>h.t<=mid).map(h=>h.e1)),l=Math.max(...win.filter(h=>h.t>mid).map(h=>h.e1));
+   if(l<f*.97)X.plat='down';else if(l<=f*1.01)X.plat='stalled';X.platW=Math.round((win[win.length-1].t-win[0].t)/6048e5)}
+  /* trend of the last two workouts, for targets */
+  X.trend=hist.length>=2?(hist[hist.length-1].e1-hist[hist.length-2].e1)/hist[hist.length-2].e1:0;
+  X.hurt=inj.find(p=>p.kind==='injury'&&injBlocks(p.area,X)&&(!p.to||p.to>=ymd(new Date(end-864e5))))||null}
+ /* records: only once a lift has 2 weeks and 3 workouts of history, so first sessions do not count */
+ const recs=A.recs.filter(r=>{let n=0,first=null;for(const s of ALL){if(s.date>=r.d)break;if((s.entries||[]).some(e=>e.name===r.name&&e.sets.some(x=>x.done&&!x.warm))){n++;if(!first)first=s.date}}return n>=3&&first&&(pymd(r.d)-pymd(first))/864e5>=14});
  /* balance: working sets per week for the six movement patterns */
  const bal={};BAL.forEach(([k])=>bal[k]=0);for(const s of A.ss)for(const e of s.entries||[]){const k=balKey(e);if(k)bal[k]+=e.sets.filter(x=>isWork(e,x)).length}
  for(const k in bal)bal[k]=Math.round(bal[k]/wks*10)/10;
  const pbal={};BAL.forEach(([k])=>pbal[k]=0);for(const s of B.ss)for(const e of s.entries||[]){const k=balKey(e);if(k)pbal[k]+=e.sets.filter(x=>isWork(e,x)).length}
- for(const k in pbal)pbal[k]=Math.round(pbal[k]/Math.max(1,(pEnd-R.p[0])/6048e5)*10)/10;
+ for(const k in pbal)pbal[k]=Math.round(pbal[k]/pwks*10)/10;
  /* recovery: sessions that worked a muscle again before it was half recovered, by Atlas's estimate */
  const under=[];
  for(const s of A.ss){const m=stt(s).mus;for(const k in m){if(k==='Cardio'||m[k]<2)continue;let prev=null;
-   for(let i=ALL.length-1;i>=0;i--){const p=ALL[i];if(p.start>=s.start||p.id===s.id)continue;if(s.start-(p.end||p.start)>7*864e5)break;if((stt(p).mus[k]||0)>0){prev=p;break}}
-   if(!prev)continue;const need=Math.min(96,24+6*stt(prev).mus[k]);const hrs=(s.start-(prev.end||prev.start))/36e5;if(hrs>=0&&hrs/need<.5)under.push({d:s.date,name:s.name,m:k,pc:Math.round(hrs/need*100)})}}
- /* milestones, strength score, body */
- const MD=mileData();const miles=MIL.flatMap(([k,,ts,lab])=>ts.filter(t=>MD.got[k+t]&&inP(MD.got[k+t])).map(t=>({d:MD.got[k+t],t:lab(t)}))).sort((a,b)=>a.d<b.d?-1:1);
- const wmiles=Object.entries(MD.lifts).filter(([,v])=>inP(v.d)).map(([n,v])=>({n,t:v.t,d:v.d}));
+   for(let i=ALL.length-1;i>=0;i--){const p=ALL[i];if(p.start>=s.start||p.id===s.id)continue;if(s.start-sEnd(p)>7*864e5)break;if((stt(p).mus[k]||0)>0){prev=p;break}}
+   if(!prev)continue;const need=Math.min(96,24+6*stt(prev).mus[k]);const hrs=(s.start-sEnd(prev))/36e5;if(hrs>=0&&hrs/need<.5)under.push({d:s.date,name:s.name,m:k,pc:Math.round(hrs/need*100)})}}
+ /* strength score, body */
  const lastDay=ymd(new Date(end-864e5)),dayBefore=ymd(new Date(R.a.getFullYear(),R.a.getMonth(),R.a.getDate()-1));
  const sc1=S.body.entries.length?scoreAt(lastDay):null,sc0=S.body.entries.length?scoreAt(dayBefore):null;
  const be=[...S.body.entries].sort((a,b)=>a.d<b.d?-1:1).filter(x=>inP(x.d));const ms=measList().filter(x=>inP(x.d));
  const cardio={min:exs.reduce((a,X)=>a+X.min,0),km:exs.reduce((a,X)=>a+X.km,0)};
- return{R,A,B,a0,pEnd,end,part,days,wks,pwks,ALL,stt,dur,planned,wdP,wdD,byR,other,bk,mus,pmus,exs,bal,pbal,under,miles,wmiles,sc0,sc1,be,ms,cardio}}
+ return{R,A,B,a0,pEnd,end,part,days,wks,pwks,ALL,stt,dur,longS,inj,plan,planned,matched,excused,wdP,wdD,byR,byT,other,perf,bk,mus,pmus,gap,exs,recs,bal,pbal,under,sc0,sc1,be,ms,cardio,dayBefore}}
+
+/* injuries and breaks: kept in the programme as S.prog.pauses, so they sync; a break excuses every planned day, an injury only the workouts it would hit */
+const INJ=[['lowback','Lower back',['Lower back','Hamstrings','Glutes'],['hinge','squat','lunge','thrust']],['knee','Knee',['Quads','Adductors'],['squat','lunge','lpress','lext','lcurl']],['hip','Hip',['Glutes','Adductors'],['squat','lunge','hinge','thrust','abd','addu']],
+ ['shoulder','Shoulder',['Front delts','Side delts','Rear delts'],['vpress','hpress','dip','fly','lraise','fraise','urow']],['elbow','Elbow or wrist',['Biceps','Triceps','Forearms'],['curl','tri']],['neck','Neck or upper back',['Traps'],['shrug','urow']],['legs','Legs',['Quads','Hamstrings','Glutes','Adductors','Calves'],['squat','lunge','lpress','lext','lcurl','hinge','thrust','calf']]];
+const pauses=()=>Array.isArray(S.prog.pauses)?S.prog.pauses:[];
+function pausesIn(a,b){return pauses().filter(p=>p.from<=b&&(!p.to||p.to>=a))}
+function injBlocks(area,x){const A=INJ.find(i=>i[0]===area);if(!A)return false;if(A[2].includes(x.muscle))return true;
+ const ik=iconKey(x);if(A[3].includes(ik))return true;if(area==='lowback'&&ik==='row'&&['Barbell','EZ bar'].includes(x.equip))return true;return false}
+function planExcuse(r,day){for(const p of pauses()){if(p.from>day||(p.to&&p.to<day))continue;if(p.kind==='break')return 'break';
+  const xs=(r.items||[]).map(it=>ex(it.exId)).filter(Boolean);if(xs.length&&xs.filter(x=>injBlocks(p.area,x)).length>=xs.length/2)return 'injury'}return ''}
+const injLabel=p=>p.kind==='break'?'Break':`${(INJ.find(i=>i[0]===p.area)||[,'Injury'])[1]} injury`;
+
+function injHTML(){const L=pauses().slice().sort((x,y)=>x.from<y.from?1:-1);const td=ymd(new Date());
+ return `<h3>Injury or break</h3><div class="card gap"><p class="mut">Mark an injury or a break so your reports excuse the workouts you had to skip, and leave what it affects out of targets and exercise suggestions.</p>
+ ${L.length?`<table>${L.map(x=>`<tr><td><b>${esc(injLabel(x))}</b><br><small class="mut">${esc(sdate(x.from))}${x.to?' to '+esc(sdate(x.to)):', still active'}${x.note?' · '+esc(x.note):''}</small></td><td class="n">${!x.to||x.to>=td?`<button class="btn sm" data-a="injend" data-id="${esc(x.id)}">End today</button>`:''}<button class="btn sm ghost" data-a="injdel" data-id="${esc(x.id)}" aria-label="Delete">✕</button></td></tr>`).join('')}</table>`:''}
+ <div class="f2"><label class="field">What<select id="injk"><option value="injury">Injury</option><option value="break">Break (no training)</option></select></label><label class="field">Where, for an injury<select id="inja">${INJ.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select></label></div>
+ <div class="f2"><label class="field">From<input type="date" id="injf" value="${esc(td)}"></label><label class="field">To (leave empty if ongoing)<input type="date" id="injt"></label></div>
+ <label class="field">Note (optional)<input id="injn" placeholder="For example: physio says no deadlifts"></label>
+ <button class="btn wide" data-a="injsave">Save</button></div>`}
 
 /* what the numbers say, and what to do next: plain rules, no AI */
 function repAnalysis(D){
  const{R,A,B}=D;const out=[];const prevL=D.part?`the same days last ${R.kind}`:R.kind==='month'?'the month before':'the year before';
- const pc=(x,y)=>y?`${x>=y?'up':'down'} ${Math.abs(Math.round((x-y)/y*100))}%`:'';
+ const pc=(x,y)=>!y?'':Math.abs(x-y)/y<.01?'about the same as':`${x>=y?'up':'down'} ${Math.abs(Math.round((x-y)/y*100))}% on`;
  const pw=Math.round(A.n/D.wks*10)/10;
  let t=`You finished ${A.n} workout${A.n===1?'':'s'} on ${A.days} day${A.days===1?'':'s'}, about ${nf(pw)} a week.`;
- if(D.planned)t+=` Your weekly plan had ${D.planned} training day${D.planned===1?'':'s'} in this period, so you did ${Math.round(A.n/D.planned*100)}% of it.`;
- if(B.n)t+=` That is ${A.n>=B.n?(A.n===B.n?'the same number as':`${A.n-B.n} more than`):`${B.n-A.n} fewer than`} ${prevL}.`;out.push(t);
- if(A.vol||A.sets){let v=`You lifted ${ton(A.vol)} in ${Math.round(A.sets)} hard sets`;if(B.vol)v+=`, volume ${pc(A.vol,B.vol)} on ${prevL}`;v+='.';
+ if(D.planned)t+=` You did ${D.matched} of the ${D.planned} planned workouts (${Math.round(D.matched/D.planned*100)}%), counting a workout done up to 2 days either side of its day${D.excused?`, with ${D.excused} excused by an injury or break`:''}.`;
+ if(B.n)t+=` That is ${A.n>=B.n?(A.n===B.n?'the same number of workouts as':`${A.n-B.n} more workouts than`):`${B.n-A.n} fewer workouts than`} ${prevL}.`;out.push(t);
+ if(A.vol||A.sets){let v=`You lifted ${ton(A.vol)} in ${Math.round(A.sets)} hard sets`;if(B.vol)v+=`, volume ${pc(A.vol,B.vol)} ${prevL}`;v+='.';
   const avT=A.n?A.ms/A.n:0,avD=A.n?D.dur(A.ss)/A.n:0;if(avD)v+=` An average workout took ${hm(avD)}, with ${hm(avT)} of sets and rest.`;out.push(v)}
- const w=D.exs.filter(X=>X.pts.length);const up=w.filter(X=>X.status==='up').sort((a,b)=>b.chg-a.chg);const flat=w.filter(X=>X.status!=='up'&&X.status!=='new'&&X.pts.length>=3);
- if(up.length)out.push(`Stronger on ${up.length} lift${up.length===1?'':'s'}. Biggest gains in estimated 1RM: ${up.slice(0,3).map(X=>`${X.name} +${Math.round(X.chg*100)}%`).join(', ')}.`);
- if(flat.length)out.push(`No gain on ${flat.length} lift${flat.length===1?'':'s'} you did 3 times or more: ${flat.slice(0,4).map(X=>`${X.name} (${X.status==='down'?'down '+Math.abs(Math.round(X.chg*100))+'%':'no change'})`).join(', ')}.`);
+ const w=D.exs.filter(X=>X.pts.length);const up=w.filter(X=>X.status==='up').sort((a,b)=>(b.vsPrev??b.inCh)-(a.vsPrev??a.inCh));
+ if(up.length)out.push(`Stronger on ${up.length} lift${up.length===1?'':'s'}. Biggest gains in estimated 1RM: ${up.slice(0,3).map(X=>`${X.name} +${Math.round((X.vsPrev??X.inCh)*100)}% ${X.vsPrev!=null?'on '+(R.kind==='month'?'last month':'last year'):'within the '+R.kind}`).join(', ')}.`);
+ const pl=w.filter(X=>X.plat);if(pl.length)out.push(`No gain over the last ${Math.max(...pl.map(X=>X.platW))} weeks on ${pl.slice(0,4).map(X=>`${X.name}${X.plat==='down'?' (going down)':''}`).join(', ')}.`);
  const mw=RMAJ.map(m=>[m,(D.mus[m]||0)/D.wks]);const lo=mw.filter(x=>x[1]<10).sort((a,b)=>a[1]-b[1]);const hi=mw.filter(x=>x[1]>20);
  if(mw.some(x=>x[1]>0)){let m=`Per week, ${RMAJ.length-lo.length-hi.length} of ${RMAJ.length} main muscles got 10 to 20 hard sets.`;
   if(lo.length)m+=` Under 10: ${lo.slice(0,6).map(([k,v])=>`${k} ${nf(Math.round(v*2)/2)}`).join(', ')}${lo.length>6?' and more':''}.`;if(hi.length)m+=` Over 20: ${hi.map(([k,v])=>`${k} ${nf(Math.round(v*2)/2)}`).join(', ')}.`;out.push(m)}
- const b=D.bal,pull=b.hpull+b.vpull,push=b.hpush+b.vpush;
- if(pull+push){const r=push?pull/push:9;out.push(`Pulling to pushing was ${push&&pull?nf(Math.round(r*10)/10)+' : 1':pull?'pulling only':'pushing only'}${r>=.75&&r<=1.5?', which is balanced':r<.75?', so pushing got more work':', so pulling got more work'}.`)}
+ for(const g of D.gap)out.push(`${g.g} averaged ${nf(Math.round(g.v*2)/2)} sets a week, but had none after ${sdate(g.d)}, so the average hides the last ${Math.round((D.end-pymd(g.d))/864e5)} days.`);
+ const b=D.bal,v=balVerdict(b.hpull+b.vpull,b.hpush+b.vpush,'pulling','pushing');
+ if(v.k||v.r)out.push(`Pulling to pushing was ${v.r}, which is ${v.t==='balanced'?'balanced':v.t}.`);
  if(D.under.length)out.push(`${D.under.length} time${D.under.length===1?'':'s'} a muscle was trained again before it was half recovered (Atlas's estimate), for example ${D.under.slice(0,2).map(u=>`${u.m} on ${sdate(u.d)}`).join(' and ')}.`);
  if(D.be.length>1){const f=D.be[0],l=D.be[D.be.length-1];const c=Math.round((l.kg-f.kg)*10)/10;out.push(`Body weight went from ${nf(f.kg)} kg (${sdate(f.d)}) to ${nf(l.kg)} kg (${sdate(l.d)}), ${c>0?'+':''}${nf(c)} kg.`)}
  return out}
 function repRecs(D){
  const{R,A}=D;const nx=R.kind==='month'?'next month':'next year';const recs=[];
- /* 1. consistency against the plan */
- if(D.planned>=3){const r=A.n/D.planned;
+ const hurt=D.inj.filter(p=>p.kind==='injury'&&(!p.to||p.to>=ymd(new Date(D.end-864e5))));const ok=x=>!hurt.some(p=>injBlocks(p.area,x));
+ if(hurt.length)recs.push({p:0,t:`Work around your ${hurt.map(p=>injLabel(p).toLowerCase()).join(' and ')}`,b:`It is still marked as active, so these recommendations leave out targets and new exercises for what it affects${hurt.some(p=>p.note)?` (your note: ${hurt.filter(p=>p.note).map(p=>p.note).join('; ')})`:''}. Follow what your doctor or physio says, and end it in More > Injury or break once you are back to normal.`});
+ /* 1. consistency against the plan, by workout and day, injuries and breaks excused */
+ if(D.planned>=3){const r=D.matched/D.planned;const lowT=Object.entries(D.byT).filter(([,t])=>t.p&&t.n/t.p<.7);
   if(r<.85){let worst=-1,gap=0;for(let i=0;i<7;i++){const g=D.wdP[i]-D.wdD[i];if(D.wdP[i]&&g>gap){gap=g;worst=i}}
-   recs.push({p:1,t:'Get back to your planned days',b:`You did ${A.n} of ${D.planned} planned workouts.${worst>=0?` ${WDL[worst]} was missed most (${D.wdD[worst]} of ${D.wdP[worst]}).`:''} Aim for every planned day ${nx}${worst>=0?`, or move the ${WDL[worst]} workout to a day that suits you better in My week`:''}.`})}
-  else recs.push({p:8,t:'Keep the same schedule',b:`You did ${A.n} of ${D.planned} planned workouts (${Math.round(r*100)}%). The plan works, so keep it ${nx}.`})}
- /* 2. muscles that fell short */
- const mw=RMAJ.map(m=>[m,(D.mus[m]||0)/D.wks]).filter(x=>x[1]<(R.kind==='month'?8:8)).sort((a,b)=>a[1]-b[1]).slice(0,3);
- if(mw.length&&A.sets){const own=new Map();for(const r of S.prog.routines||[])for(const it of r.items||[]){const x=ex(it.exId);if(x&&!own.has(x.muscle))own.set(x.muscle,x.name)}
-  const pick=m=>own.get(m)||(Object.values(LIB).find(x=>x.muscle===m&&x.kind==='w')||{}).name||'';
-  recs.push({p:2,t:`Add sets for ${mw.map(x=>x[0]).join(', ')}`,b:`${mw.map(([m,v])=>`${m} got ${nf(Math.round(v*2)/2)} hard sets a week`).join(', ')}. Add 2 to 4 sets a week for each, aiming for about 10${mw.map(([m])=>pick(m)?`; for ${m}, ${pick(m)} works`:'').join('')}.`})}
+   recs.push({p:1,t:'Get back to your planned workouts',b:`You did ${D.matched} of ${D.planned} planned workouts${lowT.length?`, and ${lowT.map(([k,t])=>`${k.toLowerCase()} workouts ${t.n} of ${t.p}`).join(', ')}`:''}.${worst>=0?` The ${WDL[worst]} workout was missed most (${D.wdD[worst]} of ${D.wdP[worst]}).`:''} Aim for every planned workout ${nx}${worst>=0?`, or move the ${WDL[worst]} one to a day that suits you better in My week`:''}.`})}
+  else recs.push({p:8,t:'Keep the same schedule',b:`You did ${D.matched} of ${D.planned} planned workouts (${Math.round(r*100)}%). The plan works, so keep it ${nx}.`})}
+ /* 2. muscles that fell short, with an exercise that suits any injury */
+ const mw=RMAJ.map(m=>[m,(D.mus[m]||0)/D.wks]).filter(x=>x[1]<8).sort((a,b)=>a[1]-b[1]).slice(0,3);
+ if(mw.length&&A.sets){const own=new Map();for(const r of S.prog.routines||[])for(const it of r.items||[]){const x=ex(it.exId);if(x&&ok(x)&&!own.has(x.muscle))own.set(x.muscle,x.name)}
+  const pick=m=>own.get(m)||(Object.values(LIB).find(x=>x.muscle===m&&x.kind==='w'&&ok(x))||{}).name||'';const mm=mw.filter(([m])=>hurt.length?pick(m):true);
+  if(mm.length)recs.push({p:2,t:`Add sets for ${mm.map(x=>x[0]).join(', ')}`,b:`${mm.map(([m,v])=>`${m} got ${nf(Math.round(v*2)/2)} hard sets a week`).join(', ')}. Add 2 to 4 sets a week for each, aiming for about 10${mm.map(([m])=>pick(m)?`; for ${m}, ${pick(m)} works`:'').join('')}.`})}
  const hi=RMAJ.map(m=>[m,(D.mus[m]||0)/D.wks]).filter(x=>x[1]>22);
  if(hi.length)recs.push({p:5,t:`Trim ${hi.map(x=>x[0]).join(', ')}`,b:`${hi.map(([m,v])=>`${m} averaged ${nf(Math.round(v))} hard sets a week`).join(', ')}. Above about 20, extra sets add fatigue more than growth, so move 2 or 3 of them to a muscle that is short.`});
- /* 3. lifts that stopped moving */
- const st3=D.exs.filter(X=>X.pts.length>=3&&(X.status==='flat'||X.status==='down')).sort((a,b)=>b.sets-a.sets).slice(0,2);
+ /* 3. lifts that stopped moving over at least 4 weeks */
+ const st3=D.exs.filter(X=>X.plat&&!X.hurt).sort((a,b)=>b.sets-a.sets).slice(0,2);
  for(const X of st3){const ar=X.sets?X.reps/X.sets:0;const rr=ar>=9?'a heavier range of 5 to 8 reps':ar&&ar<=6?'a lighter range of 8 to 12 reps':'a different rep range';
-  recs.push({p:3,t:`Change how you train ${X.name}`,b:`Its best estimated 1RM this ${R.kind} was ${nf(X.best)} kg, ${X.status==='down'?'below':'no better than'} ${X.refKind==='prev'?(R.kind==='month'?'the month before':'the year before'):'your earlier best'} (${nf(Math.round(X.ref*10)/10)} kg). Switch to ${rr} for 4 weeks, or take one lighter week and build back up.`})}
- /* 4. movement balance */
- const b=D.bal,pull=b.hpull+b.vpull,push=b.hpush+b.vpush;
- if(push>=4&&pull/push<.75)recs.push({p:4,t:'Pull more',b:`You did ${nf(pull)} pulling sets a week against ${nf(push)} pushing sets. Add 3 to 4 sets of rows or pull-downs a week to bring this near 1 : 1, which is kinder to your shoulders.`});
- else if(pull>=4&&push/pull<.6)recs.push({p:4,t:'Push a little more',b:`You did ${nf(push)} pushing sets a week against ${nf(pull)} pulling sets. Add 2 to 3 sets of presses a week to even it out.`});
- if(b.squat>=3&&b.hinge/b.squat<.5)recs.push({p:4,t:'Add hip-hinge work',b:`Hinges (deadlifts, RDLs, hip thrusts, leg curls) got ${nf(b.hinge)} sets a week against ${nf(b.squat)} for squats and presses. Add 2 to 3 sets of a hinge a week for your hamstrings and glutes.`});
+  recs.push({p:3,t:`Change how you train ${X.name}`,b:`Its estimated 1RM has ${X.plat==='down'?'gone down':'not gone up'} over your last ${X.platW} weeks of training (best ${nf(X.best)} kg this ${R.kind}). Switch to ${rr} for 4 weeks, or take one lighter week and build back up.`})}
+ /* 4. movement balance, same verdict as the table */
+ const b=D.bal,pv=balVerdict(b.hpull+b.vpull,b.hpush+b.vpush,'pulling','pushing'),hv=balVerdict(b.hinge,b.squat,'hinges','squats');
+ if(pv.k&&pv.v!=null&&pv.v<.7)recs.push({p:4,t:'Pull more',b:`Pulling to pushing was ${pv.r} (${nf(b.hpull+b.vpull)} against ${nf(b.hpush+b.vpush)} sets a week). Add 3 to 4 sets of rows or pull-downs a week to bring it near 1 : 1, which is kinder to your shoulders.`});
+ else if(pv.k&&pv.v!=null&&pv.v>1.5)recs.push({p:4,t:'Push a little more',b:`Pulling to pushing was ${pv.r}. Add 2 to 3 sets of presses a week to even it out.`});
+ if(hv.k&&hv.v!=null&&hv.v<.7&&b.squat>=3&&!hurt.some(p=>['lowback','hip','legs'].includes(p.area)))recs.push({p:4,t:'Add hip-hinge work',b:`Hinges (deadlifts, RDLs, hip thrusts) to squats and leg presses was ${hv.r}. Add 2 to 3 sets of a hinge a week for your hamstrings and glutes.`});
  /* 5. recovery */
  if(D.under.length>=2){const m=[...new Set(D.under.map(u=>u.m))].slice(0,3);recs.push({p:5,t:'Leave more time between hard days',b:`${m.join(', ')} ${m.length===1?'was':'were'} trained again before ${m.length===1?'it was':'they were'} half recovered ${D.under.length} times. Keep at least a day between workouts that hit the same muscles hard.`})}
  /* 6. volume jump */
  if(D.B.vol&&A.vol>D.B.vol*1.3&&A.n>=4)recs.push({p:6,t:'Hold your volume steady',b:`Volume rose ${Math.round((A.vol/D.B.vol-1)*100)}% on the ${R.kind} before. Keep it about the same ${nx} and let the weights go up instead.`});
- /* 7. targets for the main lifts */
- const main=D.exs.filter(X=>X.kind==='w'&&X.last&&X.status!=='flat'&&X.status!=='down').sort((a,b)=>b.sets-a.sets).slice(0,3);
- if(main.length)recs.push({p:7,t:`Targets for ${nx}`,b:main.map(X=>{const st=stepFor(ex(X.id)||X);const w=X.last.w,r=X.last.r;return `${X.name}: last top set ${nf(w)} kg \u00d7 ${nf(r)}, next try ${nf(Math.round((w+st)*100)/100)} kg \u00d7 ${nf(r)} or ${nf(w)} kg \u00d7 ${nf(r+1)}`}).join('. ')+'.'});
+ /* 7. targets from the last top set, its reps in reserve and the trend */
+ const main=D.exs.filter(X=>X.kind==='w'&&X.last&&!X.hurt&&!X.plat).sort((a,b)=>b.sets-a.sets).slice(0,3);
+ if(main.length)recs.push({p:7,t:`Targets for ${nx}`,b:main.map(X=>repTarget(X)).join(' ')});
  if(!recs.length)recs.push({p:9,t:'Log a few more workouts',b:'There is not enough data yet for recommendations. Finish a few more workouts and make the report again.'});
- return recs.sort((a,b)=>a.p-b.p).slice(0,5)}
+ return recs.sort((a,b)=>a.p-b.p).slice(0,hurt.length?6:5)}
+function repTarget(X){const st=stepFor(ex(X.id)||X);const{w,r,eff}=X.last;const t=X.tgt||{};const top=+t.repMax||0,bot=+t.repMin||0;const fall=X.trend<-.03;
+ const rir=eff==null?'':` at ${nf(eff)} rep${eff===1?'':'s'} in reserve`;const base=`${X.name}: last top set ${nf(w)} kg \u00d7 ${nf(r)}${rir}`;const r2=v=>nf(Math.round(v*100)/100);
+ if((eff!=null&&eff<=0&&fall)||X.trend<-.08)return `${base}, lower than the workout before. Drop to ${r2(Math.max(st,w-st))} kg \u00d7 ${nf(r)} and leave 1 to 2 reps in reserve, then build back.`;
+ if((eff!=null&&eff<=0)||fall)return `${base}${fall?', lower than the workout before':''}. Stay at ${nf(w)} kg and aim for ${nf(r)} reps with 1 to 2 in reserve before adding weight.`;
+ if(top&&r>=top&&(eff==null||eff>=1))return `${base}, the top of your ${bot||r}\u2013${top} range. Next try ${r2(w+st)} kg \u00d7 ${nf(bot||Math.max(1,r-2))}.`;
+ if(eff!=null&&eff>=2)return `${base}. Next try ${r2(w+st)} kg \u00d7 ${nf(r)}, or ${nf(w)} kg \u00d7 ${nf(r+1)}.`;
+ return `${base}. Next try ${nf(w)} kg \u00d7 ${nf(r+1)}, then add weight.`}
 
 function repPDF(R){
  const D=repData(R);if(!D.A.n)return null;const{A,B}=D;
@@ -1484,7 +1549,7 @@ function repPDF(R){
   y+=5;if(o.leg)para(o.leg,{size:7.8,color:'#777777'});else y+=4};
  const vbars=cols=>{const H=100;need(H+36);const top=y+8,n=cols.length,gap=n>8?4:8,bw=(CW-gap*(n-1))/n;const mx=Math.max(1e-9,...cols.map(c=>Math.max(c.v,c.pv||0)));
   P.line(M,top+H,M+CW,top+H,'#bbbbbb',.6);
-  cols.forEach((c,i)=>{const x=M+i*(bw+gap),h=H*c.v/mx;if(c.pv>0){const ph=H*c.pv/mx;P.rect(x,top+H-ph,bw,ph,'#e9e9e9')}if(c.v>0)P.rect(x,top+H-h,c.pv!=null?bw*.62:bw,h,AC);if(c.vt)P.text(x+bw/2,top+H-h-4,c.vt,{size:7.4,align:'center',color:'#333333'});
+  cols.forEach((c,i)=>{const x=M+i*(bw+gap),h=H*c.v/mx;if(c.pv>0){const ph=H*c.pv/mx;P.rect(x,top+H-ph,bw,ph,'#e9e9e9')}if(c.v>0)P.rect(x,top+H-h,c.pv!=null?bw*.62:bw,h,c.part?mixHex(AC,'#ffffff',.5):AC);if(c.vt)P.text(x+bw/2,top+H-h-4,c.vt,{size:7.4,align:'center',color:'#333333'});
    P.text(x+bw/2,top+H+11,c.l,{size:7.4,align:'center',color:'#666666'});if(c.sub)P.text(x+bw/2,top+H+21,c.sub,{size:7,align:'center',color:'#888888'})});y=top+H+32};
  const lineChart=(ser,o={})=>{const H=o.h||110,L=o.left??M,W=o.w??CW,top=o.top??(need(H+40),y+6),x0=L+28,x1=L+W-4;
   const all=ser.flatMap(s=>s.pts);if(!all.length)return top;let lo=Math.min(...all.map(q=>q[1])),hi=Math.max(...all.map(q=>q[1]));const pd=(hi-lo)*.15||Math.max(1,Math.abs(hi)*.05);lo-=pd;hi+=pd;if(o.zero)lo=0;
@@ -1513,7 +1578,7 @@ function repPDF(R){
  np();P.rect(0,0,P.PW,8,AC);
  P.text(M,y+2,'ATLAS TRAINING REPORT',{size:9,bold:true,color:AC});y+=30;P.text(M,y,title,{size:28,bold:true});y+=20;
  const last=new Date(D.end-864e5);P.text(M,y,`${R.a.getDate()} ${MO[R.a.getMonth()]} to ${ldate(last)}${D.part?' (so far)':''}${D.a0>R.a?`  \u00b7  first workout ${sdate(ymd(D.a0))}`:''}  \u00b7  made ${ldate(new Date())}`,{size:9.5,color:'#666666'});y+=22;
- const tiles=[[String(A.n),'workouts'],[hm(A.ms),'training time'],[ton(A.vol),'volume lifted'],[String(A.recs.length),A.recs.length===1?'new record':'new records']];
+ const tiles=[[String(A.n),'workouts'],[hm(A.ms),'training time'],[ton(A.vol),'volume lifted'],[String(D.recs.length),D.recs.length===1?'new record':'new records']];
  const tw=(CW-3*8)/4;tiles.forEach(([v,l],i)=>{const x=M+i*(tw+8);P.rect(x,y,tw,54,'#f3f3f3');P.rect(x,y,3,54,AC);P.text(x+12,y+26,P.fit(v,tw-18,17,true),{size:17,bold:true});P.text(x+12,y+42,l,{size:8.4,color:'#666666'})});y+=70;
  const prevL=(R.kind==='month'?MOL[R.p[0].getMonth()]:String(R.p[0].getFullYear()))+(D.part?` 1 to ${new Date(D.pEnd-864e5).getDate()}${R.kind==='year'?' '+MO[new Date(D.pEnd-864e5).getMonth()]:''}`:'');
  h2('Summary');
@@ -1523,22 +1588,27 @@ function repPDF(R){
   ['Time in the gym',hm(D.dur(A.ss)),B.n?hm(D.dur(B.ss)):'',chg(D.dur(A.ss),D.dur(B.ss))],['Training time (sets and rest)',hm(A.ms),B.n?hm(B.ms):'',chg(A.ms,B.ms)],
   ['Average workout',hm(avD),B.n?hm(avB):'',chg(avD,avB)],['Hard sets',Math.round(A.sets),Math.round(B.sets),chg(A.sets,B.sets)],['Volume lifted',ton(A.vol),B.vol?ton(B.vol):'',chg(A.vol,B.vol)],
   ...(D.cardio.min?[['Cardio',`${hm(D.cardio.min*6e4)}${D.cardio.km?`, ${nf(Math.round(D.cardio.km*10)/10)} km`:''}`,'','']]:[]),
-  ['New records',A.recs.length,B.recs.length,'']]);
+  ...(D.planned?[['Planned workouts done',`${D.matched} of ${D.planned}`,'',{t:`${Math.round(D.matched/D.planned*100)}%`,c:'#1a1a1a',b:true}]]:[]),
+  ['New records',D.recs.length,'','']]);
  if(D.part||D.a0>R.a)para(`${D.part?`This ${R.kind} is not over yet. `:''}Weekly figures and planned days count the ${D.days} day${D.days===1?'':'s'} from ${D.a0>R.a?'your first workout in Atlas':'the start of the '+R.kind} to ${D.part?'today':'the end of the '+R.kind}.`,{size:8,color:'#777777'});
+ if(D.longS.length)para(`${D.longS.length} workout${D.longS.length===1?' was':'s were'} left running (${D.longS.map(l=>`${sdate(l.d)}, ${hm(l.raw)}`).join('; ')}). Their time in the gym is estimated from the last set you ticked, so they don't inflate the totals.`,{size:8,color:'#777777'});
+ if(D.inj.length)para(`Injury or break: ${D.inj.map(p=>`${injLabel(p)} from ${sdate(p.from)}${p.to?` to ${sdate(p.to)}`:', still active'}`).join('; ')}. Planned workouts it affects are excused, and targets and suggestions avoid it.`,{size:8.4,color:'#555555'});
+ para('Loads: barbell weights include the bar. Dumbbell and kettlebell weights are for one hand, and volume counts one dumbbell.',{size:8,color:'#777777'});
  h3('In short');for(const t of repAnalysis(D).slice(0,3))bullet(t);
  /* ---- results ---- */
  h2('Results');
  h3('Personal records');
- if(A.recs.length&&A.recs.length<=20)table([{t:'Date',w:.16},{t:'Exercise',w:.5},{t:'Record',w:.34,al:'r'}],A.recs.map(r=>[sdate(r.d),r.name,{t:r.t,b:true,c:'#9a6b12'}]));
- else if(A.recs.length){const g={};for(const r of A.recs)(g[r.name]=g[r.name]||[]).push(r);const X=n=>D.exs.find(x=>x.name===n)||{};
-  para(`${A.recs.length} records on ${Object.keys(g).length} exercises. Each row shows how many records and where the exercise ended up.`);
+ if(D.recs.length&&D.recs.length<=20)table([{t:'Date',w:.16},{t:'Exercise',w:.5},{t:'Record',w:.34,al:'r'}],D.recs.map(r=>[sdate(r.d),r.name,{t:r.t,b:true,c:'#9a6b12'}]));
+else if(D.recs.length){const g={};for(const r of D.recs)(g[r.name]=g[r.name]||[]).push(r);const X=n=>D.exs.find(x=>x.name===n)||{};
+  para(`${D.recs.length} records on ${Object.keys(g).length} exercises. Each row shows how many records and where the exercise ended up.`);
   table([{t:'Exercise',w:.36},{t:'Records',w:.12,al:'r'},{t:'Best est. 1RM',w:.18,al:'r'},{t:'Heaviest set',w:.18,al:'r'},{t:'Last record',w:.16,al:'r'}],Object.entries(g).sort((a,b)=>b[1].length-a[1].length).map(([n,rs])=>{const x=X(n);return[n,rs.length,{t:e1s(x.best),b:true,c:'#9a6b12'},x.top?`${nf(x.top.w)} \u00d7 ${nf(x.top.r)}`:'',sdate(rs[rs.length-1].d)]}))}
  else para('No new records in this period.');
+ para('A record counts once a lift has at least 2 weeks and 3 workouts of history, so your first sessions with a lift do not fill this list.',{size:8,color:'#777777'});
  h3('Strength score');
  if(!S.body.entries.length)para('Log your body weight under Progress > Body to get a strength score in the report.');
  else if(!D.sc1)para('No score for this period: it needs presses, rows, pull-downs, squats or hinges with weight.');
  else{para(`${D.sc1.all} out of 100 at the end of the period${D.sc0?`, against ${D.sc0.all} at the start (${D.sc1.all-D.sc0.all>0?'+':''}${D.sc1.all-D.sc0.all})`:''}. Each movement uses your best estimated 1RM over the 8 weeks before, against your body weight (${nf(D.sc1.bw.kg)} kg). It is Atlas's own measure, not a published standard.`);
-  hbars(SPAT.map(([k,l])=>{const v=D.sc1.best[k],v0=D.sc0&&D.sc0.best[k];return{l,v:v?v.sc:0,pv:v0?v0.sc:null,vt:v?`${v.sc}${v0?` (${v0.sc})`:''}`:'not logged'}}),{max:100,lw:118,leg:`Score out of 100 for each movement. In brackets and as the thin grey line: the score at the start of the period. Based on: ${SPAT.filter(([k])=>D.sc1.best[k]).map(([k,l])=>`${l}, ${D.sc1.best[k].name} ${D.sc1.best[k].e1} kg`).join('; ')}.`})}
+  hbars(SPAT.map(([k,l])=>{const v=D.sc1.best[k],v0=D.sc0&&D.sc0.best[k];return{l,v:v?v.sc:0,pv:v0?v0.sc:null,vt:v?`${v.sc}${v0?` (${v0.sc})`:''}`:'not logged'}}),{max:100,lw:118,leg:`Score out of 100 for each movement. ${D.sc0?'In brackets and as the thin grey line: the score at the start of the period.':`There is no start score: you logged none of these lifts in the 8 weeks before ${sdate(D.dayBefore)}.`} Based on: ${SPAT.filter(([k])=>D.sc1.best[k]).map(([k,l])=>`${l}, ${D.sc1.best[k].name} ${D.sc1.best[k].e1} kg`).join('; ')}.`})}
  h3('Body weight');
  {const all=[...S.body.entries].sort((p,q)=>p.d<q.d?-1:1).filter(x=>pymd(x.d)<D.end);const before=all.filter(x=>pymd(x.d)<R.a).pop();
   if(!all.length)para('No body weight logged yet. Add it under Progress > Body.');
@@ -1562,46 +1632,51 @@ function repPDF(R){
     y=yb+10}}}
  /* ---- analysis ---- */
  h2('Analysis');
- h3('What the numbers say');for(const t of repAnalysis(D))bullet(t);
+ {const more=repAnalysis(D).slice(3);if(more.length){h3('What else the numbers say');for(const t of more)bullet(t)}}
  h3(R.kind==='month'?'Workouts and volume by week':'Workouts and volume by month');
- vbars(D.bk.map(k=>({l:k.l,v:k.vol,vt:k.vol?ton(k.vol):'',sub:k.n?`${k.n} workout${k.n===1?'':'s'}`:''})));
+ vbars(D.bk.map(k=>({l:k.l,v:k.vol,vt:k.vol?ton(k.vol):'',sub:k.n?`${k.n} workout${k.n===1?'':'s'}`:'',part:k.part})));
+ if(D.bk.some(k=>k.part))para(`* ${R.kind==='month'?'Part week':'Part month'}: only some of its days fall in this report, so its bar is lighter and shorter by nature.`,{size:8,color:'#777777'});
  if(A.ss.length>1){h3('Time per workout');const t0=+R.a,t1=+D.end-864e5;
   lineChart([{pts:A.ss.map(s=>[pymd(s.date).getTime(),Math.round(D.dur([s])/6e4)]),c:'#9a9a9a',l:'Time in the gym, min'},{pts:A.ss.map(s=>[pymd(s.date).getTime(),Math.round(trainInfo(s).ms/6e4)]),c:AC,l:'Training time (sets and rest), min'}],{h:90,zero:true,t0,t1})}
  h3('Plan and consistency');
- if(D.planned){vbars(D.bk.map(k=>({l:k.l,v:k.n,pv:k.p,vt:k.p||k.n?`${k.n} of ${k.p}`:''})));para('Blue is workouts done, the grey bar behind it is the days your plan had.',{size:8,color:'#777777'});
-  table([{t:'Workout',w:.4},{t:'Planned days',w:.3},{t:'Done',w:.15,al:'r'},{t:'Planned',w:.15,al:'r'}],[...D.byR.map(r=>[r.name,r.days.slice().sort((a,b)=>((a+6)%7)-((b+6)%7)).map(d=>WD[d]).join(', '),{t:String(r.n),b:true,c:r.n>=r.p?'#2e7d4f':'#1a1a1a'},r.p]),...(D.other.length?[['Other workouts','not on the plan',D.other.length,'']]:[])]);
-  para(`Planned days come from your current weekly plan. Done by weekday: ${[1,2,3,4,5,6,0].filter(i=>D.wdP[i]||D.wdD[i]).map(i=>`${WD[i]} ${D.wdD[i]}${D.wdP[i]?'/'+D.wdP[i]:''}`).join(', ')}.`,{size:8,color:'#777777'})}
+ if(D.planned){vbars(D.bk.map(k=>({l:k.l,v:k.pm,pv:k.p,vt:k.p?`${k.pm} of ${k.p}`:'',part:k.part})));para('Blue is planned workouts done, the grey bar behind it is how many your plan had. A workout counts for its planned day if you did it up to 2 days either side.',{size:8,color:'#777777'});
+  const tt=Object.entries(D.byT).filter(([,t])=>t.p);if(tt.length>1)para(`By type: ${tt.map(([k,t])=>`${k.toLowerCase()} ${t.n} of ${t.p}`).join(', ')}.`,{bold:true,size:9});
+  table([{t:'Workout',w:.3},{t:'Type',w:.15},{t:'Planned days',w:.2},{t:'Done',w:.1,al:'r'},{t:'Planned',w:.12,al:'r'},{t:'Excused',w:.13,al:'r'}],[...D.byR.map(r=>[r.name,r.type,r.days.slice().sort((a,b)=>((a+6)%7)-((b+6)%7)).map(d=>WD[d]).join(', '),{t:String(r.n),b:true,c:r.n>=r.p?'#2e7d4f':'#1a1a1a'},r.p,r.exc||'']),...(D.other.length?[['Other workouts','','not matched to a plan',D.other.length,'','']]:[])]);
+  para(`Planned days come from your current weekly plan, from your first workout on. Done by weekday: ${[1,2,3,4,5,6,0].filter(i=>D.wdP[i]).map(i=>`${WD[i]} ${D.wdD[i]} of ${D.wdP[i]}`).join(', ')}.${D.excused?` ${D.excused} planned workout${D.excused===1?' was':'s were'} excused by an injury or break.`:''}`,{size:8,color:'#777777'});
+  if(D.perf.length){h3('Planned against performed exercises');
+   for(const w of D.perf){const rows=w.items.map(i=>[i.name,{t:`${i.n} of ${w.n}`,c:i.n<w.n?'#9a6b12':'#2e7d4f',b:i.n<w.n}]).concat(w.sw.map(s=>[`${s.f} swapped for ${s.t}`,{t:`${s.n}×`,c:'#555555'}]),w.add.map(([n,k])=>[`${n} (added)`,{t:`${k}×`,c:'#555555'}]));
+    need(40);P.text(M,y+2,`${w.name}, ${w.n} workout${w.n===1?'':'s'}`,{size:9,bold:true,color:'#333333'});y+=8;table([{t:'Exercise',w:.78},{t:'Done',w:.22,al:'r'}],rows,{size:8})}
+   para('Planned exercises come from the workout as it is now. A swap is an exercise you changed with Swap during the workout.',{size:8,color:'#777777'})}}
  else para('You have no planned days in My week, so the report cannot compare with a plan.');
  h3('Hard sets per muscle group, per week');
  const gw=Object.keys(MG).map((g,i)=>{const v=MG[g].reduce((a,m)=>a+(D.mus[m]||0),0)/D.wks,pv=MG[g].reduce((a,m)=>a+(D.pmus[m]||0),0)/D.pwks;return{l:g,v,pv:B.n?pv:null,vt:nf(Math.round(v*2)/2),c:MGC[i%MGC.length]}});
- hbars(gw,{leg:`Weekly average. The thin grey line under each bar is ${prevL}. Secondary muscles count as half a set.`});
- if(D.bk.filter(k=>k.days>0).length>1){const bk=D.bk.filter(k=>k.days>0);h3(R.kind==='month'?'Hard sets per muscle group, week by week':'Hard sets per muscle group per week, month by month');
+ hbars(gw,{leg:`Weekly average. The thin grey line under each bar is ${prevL}. Secondary muscles count as half a set.${D.gap.length?` Careful: ${D.gap.map(g=>`${g.g.toLowerCase()} had no sets after ${sdate(g.d)}`).join(', ')}, so the average overstates the end of the ${R.kind}.`:''}`});
+ if(D.bk.filter(k=>k.days>0).length>1){const bk=D.bk.filter(k=>k.days>0);need(190);h3(R.kind==='month'?'Hard sets per muscle group, week by week':'Hard sets per muscle group per week, month by month');
   lineChart(Object.keys(MG).map((g,i)=>({l:g,c:MGC[i%MGC.length],lw:1.4,pts:bk.map(k=>[+k.a,Math.round(MG[g].reduce((s,m)=>s+(k.mus[m]||0),0)/Math.max(1,k.days/7)*2)/2])})),{h:120,zero:true,xl:bk.map(k=>[+k.a,k.l])})}
  h3('Hard sets per muscle, per week');
  const mrows=MUS.filter(m=>m!=='Cardio'&&(D.mus[m]||RMAJ.includes(m))).map(m=>{const v=(D.mus[m]||0)/D.wks;return{l:m,v,vt:nf(Math.round(v*2)/2),c:v<10?'#a8a8a8':v>20?'#d08a1e':AC}}).sort((a,b)=>b.v-a.v);
  hbars(mrows,{max:Math.max(24,...mrows.map(x=>x.v)),marks:[10,20],leg:'The lines mark 10 and 20 sets a week. Blue is in that range, grey is under it, amber is over it.'});
  need(250);h3('Movement balance, working sets per week');
  radar(D.bal,B.n?D.pbal:null);
- {const rr=(name,x,yv,lx,ly)=>{if(!x&&!yv)return[name,{t:'none logged',c:'#888888'},''];const r=yv?x/yv:Infinity;const big=r>1?r:1/r;const lean=r>1?lx:ly;
-   return[name,!yv?`only ${lx}`:!x?`only ${ly}`:`${nf(Math.round(r*10)/10)} : 1`,big<=1.5?{t:'balanced',c:'#2e7d4f'}:big<3?{t:`leans to ${lean}`,c:'#9a6b12'}:{t:`mostly ${lean}`,c:'#b03a2e'}]};const c=D.bal;
-  table([{t:'Ratio',w:.46},{t:'Sets',w:.2,al:'r'},{t:'',w:.34,al:'r'}],[rr('Rows to flat presses',c.hpull,c.hpush,'rows','presses'),rr('Pull-downs to overhead presses',c.vpull,c.vpush,'pull-downs','overhead presses'),rr('Hinges to squats',c.hinge,c.squat,'hinges','squats')])}
- para(`The shape shows your average working sets a week for each movement${B.n?`; the grey outline and the numbers in brackets are ${prevL}`:''}. Arm, shoulder-raise and core work are left out.`,{size:8,color:'#777777'});
+ {const rr=(name,x,yv,lx,ly)=>{const v=balVerdict(x,yv,lx,ly);return[name,v.r||'',{t:v.t,c:['#2e7d4f','#9a6b12','#b03a2e'][v.k]||'#888888'}]};const c=D.bal;
+  table([{t:'Ratio',w:.5},{t:'Sets',w:.18,al:'r'},{t:'',w:.32,al:'r'}],[rr('Rows to chest presses',c.hpull,c.hpush,'rows','presses'),rr('Pull-downs to overhead presses',c.vpull,c.vpush,'pull-downs','overhead presses'),rr('Hinges to squats',c.hinge,c.squat,'hinges','squats'),rr('All pulling to all pushing',c.hpull+c.vpull,c.hpush+c.vpush,'pulling','pushing')])}
+ para(`The shape shows your average working sets a week for each movement${B.n?`; the grey outline and the numbers in brackets are ${prevL}`:''}. Only compound lifts count: flyes, face pulls and rear-delt work, leg extensions and leg curls, arm, shoulder-raise and core work are left out. Balanced means between 0.7 and 1.5 : 1.`,{size:8,color:'#777777'});
  const ex2=D.exs.filter(X=>X.kind!=='cardio').sort((a,b)=>b.sets-a.sets);
  if(ex2.length){h3('Exercise by exercise');
-  table([{t:'Exercise',w:.29},{t:'Days',w:.07,al:'r'},{t:'Sets',w:.07,al:'r'},{t:'Reps',w:.08,al:'r'},{t:'Volume',w:.11,al:'r'},{t:'Best set',w:.13,al:'r'},{t:'Est. 1RM',w:.12,al:'r'},{t:'vs before',w:.13,al:'r'}],
+  const pc2=v=>v==null?{t:'',c:'#777777'}:{t:`${v>0?'+':''}${Math.round(v*100)}%`,c:v>.005?'#2e7d4f':v<-.03?'#b03a2e':'#777777',b:v>.005};const pS=R.kind==='month'?MO[R.p[0].getMonth()]:String(R.p[0].getFullYear());
+  table([{t:'Exercise',w:.27},{t:'Days',w:.06,al:'r'},{t:'Sets',w:.06,al:'r'},{t:'Volume',w:.1,al:'r'},{t:'Best set',w:.12,al:'r'},{t:'Est. 1RM',w:.11,al:'r'},{t:'Reliab.',w:.09,al:'r'},{t:'In '+(R.kind==='month'?MO[R.a.getMonth()]:R.l),w:.09,al:'r'},{t:'vs '+pS,w:.1,al:'r'}],
    ex2.map(X=>{const bs=X.kind==='time'?(X.bestT?nf(X.bestT)+' s':''):X.top?`${nf(X.top.w)} \u00d7 ${nf(X.top.r)}`:X.bestR?`${nf(X.bestR)} reps`:'';
-    const st=X.status==='new'?{t:'new',c:'#777777'}:X.pts.length?{t:`${X.chg>0?'+':''}${Math.round(X.chg*100)}%`,c:X.status==='up'?'#2e7d4f':X.status==='down'?'#b03a2e':'#777777',b:X.status==='up'}:{t:''};
-    return[X.name,X.n,X.sets,Math.round(X.reps),X.vol?ton(X.vol):'',bs,e1s(X.best),st]}),{size:8});
-  para(`Best set is the heaviest set, with its reps. Est. 1RM uses the Epley formula with your reps in reserve. "vs before" compares the best est. 1RM with ${prevL}, or with your earlier best if you did not do it then.`,{size:8,color:'#777777'})}
+    return[X.name,X.n,X.sets,X.vol?ton(X.vol):'',bs,e1s(X.best),X.conf?{t:X.conf,c:X.conf==='low'?'#b03a2e':X.conf==='medium'?'#9a6b12':'#2e7d4f'}:'',pc2(X.inCh),X.vsPrev!=null?pc2(X.vsPrev):{t:X.pts.length?'not done':'',c:'#888888'}]}),{size:7.8});
+  para(`Best set is the heaviest set, with its reps. Est. 1RM uses the Epley formula with your reps in reserve. Reliability depends on the reps of the set it comes from: high up to 6 reps, medium 7 to 10, low 11 or more. "In ${R.kind==='month'?MO[R.a.getMonth()]:R.l}" is the change from your first to your last workout of the period; "vs ${pS}" compares the best est. 1RM with the best in ${prevL}. Loads: barbells include the bar, dumbbells are per hand.`,{size:8,color:'#777777'})}
  const tr=ex2.filter(X=>X.kind==='w'&&X.pts.length>1).slice(0,6);
  if(tr.length){h3('Strength trends');const cw=(CW-16)/2,ch=80;
   for(let i=0;i<tr.length;i+=2){need(ch+48);const y0=y;let yb=y0;
    for(let j=0;j<2&&i+j<tr.length;j++){const X=tr[i+j];const L=M+j*(cw+16);const pts=D.A.ss.flatMap(s=>(s.entries||[]).filter(e=>e.exId===X.id).map(e=>{const ws=e.sets.filter(x=>isWork(e,x));const tw=Math.max(0,...ws.map(x=>+x.w||0));return{t:pymd(s.date).getTime(),e1:Math.round(bestOf(e).b*10)/10,tw}})).filter(q=>q.e1>0);
     P.text(L,y0+8,P.fit(X.name,cw,8.6,true),{size:8.6,bold:true,color:'#333333'});
-    P.text(L+cw,y0+8,`${X.status==='new'?'new':`${X.chg>0?'+':''}${Math.round(X.chg*100)}%`}`,{size:8,bold:true,align:'right',color:X.status==='up'?'#2e7d4f':X.status==='down'?'#b03a2e':'#777777'});
+    const cv=X.inCh;P.text(L+cw,y0+8,cv==null?'':`${cv>0?'+':''}${Math.round(cv*100)}% in the ${R.kind}${X.conf==='low'?', low reliability':''}`,{size:7.8,bold:true,align:'right',color:cv>.005?'#2e7d4f':cv<-.03?'#b03a2e':'#777777'});
     yb=Math.max(yb,lineChart([{pts:pts.map(q=>[q.t,q.e1]),c:AC,l:'Est. 1RM'},{pts:pts.map(q=>[q.t,q.tw]),c:'#9a9a9a',l:'Top set'}],{left:L,w:cw,top:y0+16,h:ch}))}
    y=yb+8}
-  para('Blue is the estimated 1RM, grey the heaviest working set, in kg, for each workout. The figure on the right is the change in best est. 1RM against before.',{size:8,color:'#777777'})}
+  para('Blue is the estimated 1RM, grey the heaviest working set, in kg, for each workout. The figure on the right is the change from the first to the last workout of the period.',{size:8,color:'#777777'})}
  const cx=D.exs.filter(X=>X.kind==='cardio');
  if(cx.length){h3('Cardio');table([{t:'Exercise',w:.5},{t:'Days',w:.15,al:'r'},{t:'Time',w:.2,al:'r'},{t:'Distance',w:.15,al:'r'}],cx.map(X=>[X.name,X.n,hm(X.min*6e4),X.km?nf(Math.round(X.km*10)/10)+' km':'']))}
  h3('Recovery');
@@ -1613,16 +1688,16 @@ function repPDF(R){
  para('These come from rules in Atlas applied to your logged workouts. They are suggestions, not medical advice. Go by how you feel too.',{size:8,color:'#777777'});
  /* ---- every workout ---- */
  h2('Every workout');
- for(const s of A.ss){const st2=D.stt(s),tr=trainInfo(s).ms,du=Math.max(0,(s.end||s.start)-s.start);need(44);
+ for(const s of A.ss){const st2=D.stt(s),tr=trainInfo(s).ms,sd=sessDur(s),du=sd.ms;need(44);
   P.rect(M,y,CW,17,'#f1f1f1');P.rect(M,y,3,17,AC);P.text(M+8,y+11.8,P.fit(`${fdate(s.date)}  \u00b7  ${s.name}`,CW*.52,9.4,true),{size:9.4,bold:true});
-  P.text(M+CW-6,y+11.8,`${hm(du)} in the gym \u00b7 ${hm(tr)} training \u00b7 ${Math.round(st2.sets)} sets${st2.vol?' \u00b7 '+ton(st2.vol):''}`,{size:7.9,color:'#555555',align:'right'});y+=27;
+  P.text(M+CW-6,y+11.8,`${sd.est?'about ':''}${hm(du)} in the gym${sd.est?' (left open)':''} \u00b7 ${hm(tr)} training \u00b7 ${Math.round(st2.sets)} sets${st2.vol?' \u00b7 '+ton(st2.vol):''}`,{size:7.9,color:'#555555',align:'right'});y+=27;
   for(const e of s.entries||[]){const ds=e.sets.filter(x=>x.done);if(!ds.length)continue;
    const txt=ds.map(x=>e.kind==='cardio'?[x.min&&nf(x.min)+' min',x.km&&nf(x.km)+' km',x.hr&&nf(x.hr)+' bpm'].filter(Boolean).join(', '):(x.warm?'W ':'')+(+x.w?(e.kind==='bw'?'+':'')+nf(x.w)+'\u00d7':'')+nf(x.r)+(e.kind==='time'?' s':'')+(effort(x)!=null?' @'+nf(effort(x)):'')).join('   ');
    const ls=P.wrap(txt||'-',CW-168,8.4);need(11*Math.min(ls.length,2));P.text(M+8,y,P.fit(e.name,150,8.4,true),{size:8.4,bold:true,color:'#222222'});
    ls.forEach((l,i)=>{if(i)need(11);P.text(M+166,y,l,{size:8.4,color:'#333333'});y+=11});
-   if(e.note)para(e.note,{ind:166,size:7.8,color:'#777777',after:1})}
+   if(e.swappedFrom)para('Swapped for '+e.swappedFrom,{ind:166,size:7.8,color:'#777777',after:1});if(e.note)para('Note: '+e.note,{ind:166,size:7.8,color:'#777777',after:1})}
   if(s.note)para('Note: '+s.note,{ind:8,size:7.8,color:'#777777',after:1});y+=8}
- para('W is a warm-up set (left out of volume and records). @ is reps in reserve. Bodyweight exercises show added weight with +.',{size:7.8,color:'#777777'});
+ para('W is a warm-up set (left out of volume and records). @ is reps in reserve. Bodyweight exercises show added weight with +. Barbell weights include the bar; dumbbell weights are per hand.',{size:7.8,color:'#777777'});
  /* footer on every page */
  const n=P.count();for(let i=0;i<n;i++){P.at(i);P.line(M,P.PH-34,M+CW,P.PH-34,'#dddddd',.5);P.text(M,P.PH-22,`Atlas \u00b7 ${title} report`,{size:7.8,color:'#888888'});P.text(M+CW,P.PH-22,`Page ${i+1} of ${n}`,{size:7.8,color:'#888888',align:'right'})}
  return{bytes:P.out(`Atlas training report, ${title}`),pages:n,title}}
@@ -1691,6 +1766,7 @@ function vMore(){
  <h3>Your data</h3><div class="card gap"><p class="pill ${conn}" id="pill"><i></i><span>${esc(PILL[conn]||conn)}</span></p><p class="mut">${conn==='cloud'||conn==='saving'?'Your workouts, sessions and body weight are saved to your Claude account, so they show up on any device where you open this app. A copy also stays on this device.':'Your workouts, sessions and body weight are saved on this phone only. Export a JSON backup now and then, and keep it in Files or iCloud Drive. Import brings it back on a new phone.'}</p>
  <button class="btn wide" data-a="exjson">Export everything (JSON)</button><button class="btn wide" data-a="excsv">Export sets as a spreadsheet (CSV)</button><button class="btn wide" data-a="imp">Import from a JSON export</button><div id="expout"></div></div>
  <h3>Form check</h3><div class="card gap"><p class="mut">Film a set and Atlas tracks your body on this phone to count reps and check depth, back angle, lockout and tempo. The video is never uploaded. In a workout, it’s also in each exercise’s ⋯ menu.</p><button class="btn wide" data-a="formcheck">Check a lift’s form</button></div>
+ ${injHTML()}
  <h3>Settings</h3><div class="card gap">${themeHTML()}<div class="f2"><label class="field">Default rest, seconds<input data-st="rest" inputmode="numeric" value="${esc(nf(s.rest))}"></label><label class="field">Sound when rest ends<select data-st="sound"><option value="1" ${s.sound?'selected':''}>On</option><option value="0" ${s.sound?'':'selected'}>Off</option></select></label></div>
  <div class="restc"><button class="btn sm" data-a="testsnd">Play test sound</button></div><p class="mut">Atlas beeps when a rest timer ends, and keeps the screen on while it counts down. If your iPhone is on silent, the beep is muted. If the phone locks, it can't beep, and you'll see how long ago rest ended when you open Atlas.</p>
  <div class="f2"><label class="field">Time per set, seconds<input data-st="setSec" inputmode="numeric" value="${esc(nf(s.setSec))}"></label><span></span></div><p class="mut">Training time counts this much for each set you tick, plus the rest set on it. Each set's rest starts at its exercise's rest from the workout, or the default above, and you can change it with − and + under the set.</p>
@@ -2079,6 +2155,10 @@ main.addEventListener('click',ev=>{
  /* progress */
  case 'ptab':S.ptab=id;render();scTop();return;
  case 'badges':S.badgesV=true;render();scTop();return;
+ case 'injsave':{const f=$('#injf').value,t=$('#injt').value,k=$('#injk').value;if(!f){toast('Pick the start date');return}if(t&&t<f){toast('The end date is before the start');return}
+  const L=pauses().slice();L.push({id:uid(),kind:k,area:k==='break'?'':$('#inja').value,from:f,to:t||'',note:$('#injn').value.trim().slice(0,120)});S.prog.pauses=L;saveProg();render();toast(k==='break'?'Break saved':'Injury saved');return}
+ case 'injend':{const x=pauses().find(q=>q.id===id);if(x){x.to=ymd(new Date());if(x.to<x.from)x.to=x.from;saveProg();render();toast('Marked as ended today')}return}
+ case 'injdel':ask('Delete this injury or break?','Delete',()=>{S.prog.pauses=pauses().filter(q=>q.id!==id);saveProg();render()},{danger:true});return;
  case 'badgesback':S.badgesV=false;render();scTop();return;
   case 'gorec':go('train');return;
   case 'recm':{S.recSel=S.recSel===id?null:id;document.querySelectorAll('#main [data-a="recm"]').forEach(g=>g.classList.toggle('sel',g.dataset.id===S.recSel));const c=$('#rccap');if(c)c.innerHTML=recCap(recovery());return}

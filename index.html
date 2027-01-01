@@ -468,7 +468,7 @@ let db=null,conn='connecting',pend=new Set();const syncd={prog:false,body:false,
 function lsSave(){try{localStorage.setItem(LS,JSON.stringify({prog:S.prog,body:S.body,sessions:S.sessions,pend:[...pend],cur:S.cur?S.cur.id:null}))}catch(e){}}
 function lsLoad(){try{const d=JSON.parse(localStorage.getItem(LS)||'null');if(!d)return;S.prog=normProg(d.prog);S.body=d.body&&Array.isArray(d.body.entries)?d.body:{entries:[],updatedAt:0};S.sessions=d.sessions||{};pend=new Set(d.pend||[]);const c=d.cur&&S.sessions[d.cur];if(c&&(c.status==='active'||c.edit))S.cur=c}catch(e){}}
 const PILL={connecting:'Connecting…',cloud:'Saved to your account',saving:'Saving…',local:'Saved on this phone',slow:'Still connecting, saved on this device',error:'Saved on this phone'};
-function setConn(c){conn=c;const p=$('#pill');if(p){p.className='pill '+c;p.lastElementChild.textContent=PILL[c]||c}}
+function setConn(c){conn=c;if(c==='local'||c==='error')setTimeout(dateCheckWhenReady,0);const p=$('#pill');if(p){p.className='pill '+c;p.lastElementChild.textContent=PILL[c]||c}}
 function anyBusy(){return Object.values(busy).some(Boolean)}
 function syncKey(k){return k==='prog'?'prog':k==='body'?'body':'sess'}
 function refFor(k){return k==='prog'?db.doc('gym/program'):k==='body'?db.doc('gym/body'):db.collection('sessions').doc(k.slice(2))}
@@ -488,7 +488,7 @@ function saveSess(s){s.updatedAt=Date.now();S.sessions[s.id]=s;lsSave();push('s:
 let tCur=0;function saveCurSoon(){clearTimeout(tCur);tCur=setTimeout(()=>{if(S.cur)saveSess(S.cur)},700)}
 function saveCurNow(){clearTimeout(tCur);if(S.cur)saveSess(S.cur)}
 function delSess(id){delete S.sessions[id];lsSave();push('s:'+id)}
-function checkConn(){if(syncd.prog&&syncd.body&&syncd.sess&&!anyBusy())setConn('cloud')}
+function checkConn(){if(syncd.prog&&syncd.body&&syncd.sess&&!anyBusy())setConn('cloud');dateCheckWhenReady()}
 function mergeDoc(k,r,md){
  const loc=k==='prog'?S.prog:S.body;let ch=false;
  if(r&&(r.updatedAt||0)>(loc.updatedAt||0)){if(k==='prog')S.prog=normProg(clone(r));else S.body={entries:Array.isArray(r.entries)?clone(r.entries):[],updatedAt:r.updatedAt||0};ch=true}
@@ -667,7 +667,7 @@ $('#restbar').addEventListener('click',ev=>{const b=ev.target.closest('[data-r]'
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;if(S.cur&&S.cur.restRun){if(Date.now()>=S.cur.restRun.e)stopRest(true);else if(st().sound)wakeOn()}});
 /* a live workout with ticked sets and nothing new for 3 hours is finished for you, at the time of its last set */
 let acT=0;function autoClose(){const s=S.cur;if(!s||s.status!=='active'||s.edit)return;let last=0;for(const e of s.entries||[])for(const x of e.sets)if(x.done&&+x.t>last)last=+x.t;
- if(!last||Date.now()-Math.max(last,s.mark||0)<3*36e5)return;clearTimeout(tCur);delete s.restRun;s.end=Math.max(last,s.start)+6e4;s.status='done';s.auto=true;
+ if(!last||Date.now()-Math.max(last,s.mark||0)<3*36e5)return;clearTimeout(tCur);delete s.restRun;s.end=Math.max(last,s.start)+6e4;s.status='done';s.auto=true;fixDate(s);
  s.entries=s.entries.map(e=>Object.assign(e,{sets:e.sets.filter(x=>x.done)})).filter(e=>e.sets.length);s.sum=summarize(s);S.cur=null;S.menu=null;saveSess(s);wakeOff();render();
  toast(`${s.name} was left open, so Atlas finished it at ${pad(new Date(s.end).getHours())}:${pad(new Date(s.end).getMinutes())}`)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')autoClose()});
@@ -678,8 +678,51 @@ setInterval(()=>{
  const el=$('#elapsed');if(el&&S.cur&&!S.cur.edit)el.textContent=headClock(S.cur);
 },250);
 /* session clock stops at Finish; training time comes from the sets ticked so far */
-function headClock(s){const tr=trainInfo(s).ms;return `Session ${clock((s.end||Date.now())-s.start)}${tr?' · training '+clock(tr):''}`}
+function headClock(s){if(isStale(s))return 'Not started yet';const tr=trainInfo(s).ms;return `Session ${clock((s.end||Date.now())-s.start)}${tr?' · training '+clock(tr):''}`}
 
+
+/* ---------- workout dates ----------
+   A workout belongs to the day its sets were ticked. Before 1 Jan 2027 it took the day Start was tapped,
+   so a workout opened on its planned day and done later was saved on the planned day.
+   dateCheck() moves such done sessions to the day of their ticked sets, keeps what it changed in S.prog.dateFix
+   (synced, for the list and Undo) and a full copy of each session before the change in localStorage atlas.datefix.bk.
+   Sessions with no set times are left alone; sessions with sets on two days far apart are listed, not moved. */
+const hhmm=t=>{const d=new Date(t);return `${pad(d.getHours())}:${pad(d.getMinutes())}`};
+function tickTimes(s){const t=[];for(const e of s.entries||[])for(const x of e.sets||[])if(x.done&&+x.t>0)t.push(+x.t);return t.sort((a,b)=>a-b)}
+/* opened on another day, or over 3 h ago, with nothing ticked yet (x: the set being ticked now, not counted) */
+function isStale(s,x){if(!s||s.edit||s.status!=='active')return false;if(s.entries.some(e=>e.sets.some(y=>y!==x&&y.done)))return false;const n=Date.now();return s.date!==ymd(new Date(n))||n-s.start>3*36e5}
+/* the day the sets were done: one day, or across midnight within 6 h (first set's day); null if no set times, {unclear} if spread over days */
+function actualDay(s){const t=tickTimes(s);if(!t.length)return null;const ds={};for(const v of t){const k=ymd(new Date(v));ds[k]=(ds[k]||0)+1}const ks=Object.keys(ds).sort();
+ if(ks.length===1)return{d:ks[0],t0:t[0]};if(t[t.length-1]-t[0]<=6*36e5)return{d:ymd(new Date(t[0])),t0:t[0]};return{unclear:true,days:ks.map(k=>[k,ds[k]])}}
+function fixDate(s){const a=actualDay(s);if(a&&a.d&&a.d!==s.date)s.date=a.d}
+function dfData(){const f=S.prog.dateFix;return f&&typeof f==='object'?{moves:Array.isArray(f.moves)?f.moves:[],unclear:Array.isArray(f.unclear)?f.unclear:[],keep:Array.isArray(f.keep)?f.keep:[]}:{moves:[],unclear:[],keep:[]}}
+function dfBackup(s){try{const k='atlas.datefix.bk';const b=JSON.parse(localStorage.getItem(k)||'{}');if(!b[s.id]){b[s.id]=clone(s);localStorage.setItem(k,JSON.stringify(b))}}catch(e){}}
+/* move one session to day d; start moves to its first set that day if it was over 3 h earlier */
+function dfMove(f,s,d,how){const t=tickTimes(s).filter(v=>ymd(new Date(v))===d);const s1=t.length?t[0]-(+st().setSec||40)*1000:s.start;
+ dfBackup(s);let m=f.moves.find(q=>q.id===s.id);if(!m){m={id:s.id,name:s.name,from:s.date,s0:s.start};f.moves.push(m)}
+ m.to=d;m.s1=s1-s.start>3*36e5?s1:s.start;m.how=how;m.at=Date.now();delete m.undone;s.date=d;s.start=m.s1;if(s.end&&s.end<s.start)s.end=s.start;s.sum=summarize(s);saveSess(s);return m}
+function dateCheck(){
+ const f=dfData();const keep=new Set(f.keep);const moved=[],unc=[];
+ for(const s of Object.values(S.sessions)){if(!s||s.status!=='done'||s.edit||S.cur===s||keep.has(s.id))continue;const a=actualDay(s);if(!a)continue;
+  if(a.unclear){unc.push({id:s.id,name:s.name,date:s.date,days:a.days});continue}
+  if(a.d!==s.date)moved.push(dfMove(f,s,a.d,'auto'))}
+ const same=JSON.stringify(unc.map(u=>u.id).sort())===JSON.stringify(f.unclear.map(u=>u.id).sort());
+ if(!moved.length&&same)return;
+ f.unclear=unc;S.prog.dateFix=f;saveProg();render();
+ if(moved.length)ask(`Atlas moved ${moved.length} workout${moved.length===1?'':'s'} to the day${moved.length===1?'':'s'} you did ${moved.length===1?'it':'them'}.`,'See the changes',()=>{go('more');setTimeout(()=>{const el=$('#datefix');el&&el.scrollIntoView&&el.scrollIntoView({block:'start'})},80)},{cancel:'OK',sub:moved.slice(0,4).map(m=>`${m.name}: ${fdate(m.from)} → ${fdate(m.to)}`).join('. ')+(moved.length>4?` and ${moved.length-4} more`:'')+'. You can undo any of them in More > Workout dates.'});
+}
+let dfRan={local:false,synced:false};
+function dateCheckWhenReady(){
+ if(db&&syncd.prog&&syncd.sess&&!dfRan.synced){dfRan.synced=true;dfRan.local=true;setTimeout(dateCheck,400);return}
+ if(!db&&!dfRan.local&&(conn==='local'||conn==='error')){dfRan.local=true;setTimeout(dateCheck,400)}}
+function dfHTML(){const f=dfData();if(!f.moves.length&&!f.unclear.length)return '';
+ const mv=f.moves.slice().sort((a,b)=>(a.undone?a.from:a.to)<(b.undone?b.from:b.to)?1:-1).filter(m=>S.sessions[m.id]);const live=mv.filter(m=>!m.undone).length;
+ const un=f.unclear.filter(u=>S.sessions[u.id]);
+ return `<h3 id="datefix">Workout dates</h3><div class="card gap"><p class="mut">Atlas logs a workout on the day you tick its first set. ${mv.length?'These were saved on the day they were opened, so Atlas moved them to the day their sets were ticked.':''}</p>
+ ${mv.length?`<div class="list">${mv.map(m=>`<div class="lrow"><div><b>${esc(m.name)}</b><br><small>${m.undone?`Kept on ${esc(fdate(m.from))}, sets ticked ${esc(fdate(m.to))}`:`${esc(fdate(m.from))} → ${esc(fdate(m.to))}`}</small></div><button class="btn sm${m.undone?'':' ghost'}" data-a="${m.undone?'dfredo':'dfundo'}" data-id="${esc(m.id)}">${m.undone?'Move again':'Undo'}</button></div>`).join('')}</div>`:''}
+ ${un.length?`<p class="mut" style="margin-top:8px">Atlas left ${un.length===1?'this one':'these'} as ${un.length===1?'it is':'they are'}, because the sets were ticked on more than one day:</p><div class="list">${un.map(u=>{const top=u.days.slice().sort((a,b)=>b[1]-a[1])[0][0];return `<div class="lrow"><div><b>${esc(u.name)}</b> <small>saved on ${esc(fdate(u.date))}</small><br><small>${u.days.map(([d,n])=>`${esc(fdate(d))}: ${n} set${n===1?'':'s'}`).join(' · ')}</small></div>${top!==u.date?`<button class="btn sm" data-a="dfpick" data-id="${esc(u.id)}" data-d="${esc(top)}">Move to ${esc(sdate(top))}</button>`:''}</div>`}).join('')}</div>`:''}
+ ${live>1?`<button class="btn wide" data-a="dfundoall">Undo all ${live} moves</button>`:''}</div>`}
+function dfUndo(id){const f=dfData();const m=f.moves.find(q=>q.id===id);const s=S.sessions[id];if(!m||!s)return;s.date=m.from;s.start=m.s0;s.sum=summarize(s);saveSess(s);m.undone=true;if(!f.keep.includes(id))f.keep.push(id);S.prog.dateFix=f}
 /* ---------- views ---------- */
 function go(v){if(location.hash!=='#'+v)location.hash=v;else{S.view=v;render()}}
 function render(){
@@ -739,6 +782,7 @@ function vSummary(s){
 function vLog(){
  const s=S.cur;
  let h=`<div class="lhead"><div><h1>${esc(s.name)}</h1><span class="clockbig" id="elapsed">${s.edit?'Editing · '+esc(fdate(s.date)):esc(headClock(s))}</span></div><button class="btn ${s.edit?'pri':'ok'}" data-a="finish">${s.edit?'Save':'Finish'}</button></div>`;
+ if(!s.edit&&isStale(s))h+=`<p class="mut" style="margin:6px 0 10px">You opened this workout on ${esc(fdate(s.date))} at ${esc(hhmm(s.start))}. It will be logged on the day you tick its first set, and its clock starts then.</p>`;
  h+=stripHTML(s);
  if(!s.entries.length)h+=`<p class="empty">No exercises yet. Add some to start logging.</p>`;
  for(const b of blocks(s.entries))h+=b.length>1?ssHTML(b):exHTML(b[0]);
@@ -1768,6 +1812,7 @@ function themeHTML(){const cur=ACC[st().accent]?st().accent:'blue';
 function vMore(){
  const cu=Object.values(S.prog.custom||{});const s=st();
  return `<div class="toprow"><div><h1>More</h1></div></div>
+ ${dfHTML()}
  <h3>Your data</h3><div class="card gap"><p class="pill ${conn}" id="pill"><i></i><span>${esc(PILL[conn]||conn)}</span></p><p class="mut">${conn==='cloud'||conn==='saving'?'Your workouts, sessions and body weight are saved to your Claude account, so they show up on any device where you open this app. A copy also stays on this device.':'Your workouts, sessions and body weight are saved on this phone only. Export a JSON backup now and then, and keep it in Files or iCloud Drive. Import brings it back on a new phone.'}</p>
  <button class="btn wide" data-a="exjson">Export everything (JSON)</button><button class="btn wide" data-a="excsv">Export sets as a spreadsheet (CSV)</button><button class="btn wide" data-a="imp">Import from a JSON export</button><div id="expout"></div></div>
  <h3>Form check</h3><div class="card gap"><p class="mut">Film a set and Atlas tracks your body on this phone to count reps and check depth, back angle, lockout and tempo. The video is never uploaded. In a workout, it’s also in each exercise’s ⋯ menu.</p><button class="btn wide" data-a="formcheck">Check a lift’s form</button></div>
@@ -2057,7 +2102,7 @@ function finish(){
  if(s.edit){clearTimeout(tCur);s.edit=false;s.sum=summarize(s);S.cur=null;saveSess(s);S.hist=s.id;toast('Session updated');go('history');return}
  if(s.status==='done'||s.end){clearTimeout(tCur);S.cur=null;lsSave();S.summary=s.id;render();return}
  const open=s.entries.reduce((a,e)=>a+e.sets.filter(x=>!x.done).length,0);const any=s.entries.some(e=>e.sets.some(x=>x.done));
- const doIt=()=>{if(S.cur!==s)return;stopRest(false);clearTimeout(tCur);s.end=Date.now();s.status='done';delete s.restRun;s.entries=s.entries.map(e=>Object.assign(e,{sets:e.sets.filter(x=>x.done)})).filter(e=>e.sets.length);s.sum=summarize(s);S.cur=null;S.menu=null;saveSess(s);S.summary=s.id;scTop();render()};
+ const doIt=()=>{if(S.cur!==s)return;stopRest(false);clearTimeout(tCur);s.end=Date.now();s.status='done';delete s.restRun;fixDate(s);s.entries=s.entries.map(e=>Object.assign(e,{sets:e.sets.filter(x=>x.done)})).filter(e=>e.sets.length);s.sum=summarize(s);S.cur=null;S.menu=null;saveSess(s);S.summary=s.id;scTop();render()};
  if(!any){ask('No sets are ticked yet. Finish anyway?','Finish',()=>{doIt()},{sub:'An empty session is still kept in your history. You can delete it there.'});return}
  if(open)ask(`${open} set${open>1?'s are':' is'} not ticked.`,'Finish workout',doIt,{sub:'Unticked sets are left out of the log.',cancel:'Keep training'});else doIt();
 }
@@ -2141,10 +2186,10 @@ main.addEventListener('click',ev=>{
     if(x.r===''){const p=e.ph&&e.ph[i];if(p!==''&&p!=null)x.r=+p;else{const inp=row.querySelector('[data-f="r"]');inp&&inp.focus();toast('Enter the reps first');return}}
     if(e.kind==='w'&&x.w===''){const inp=row.querySelector('[data-f="w"]');inp&&inp.focus();toast('Enter the weight first');return}
    }
-   x.done=true;if(!s.edit){const n=Date.now();x.t=n;x.dur=Math.max(0,Math.min(n-(s.mark||s.start),900000));s.mark=n}
+   x.done=true;if(!s.edit){const n=Date.now();if(isStale(s,x)){s.start=n-(+st().setSec||40)*1000;s.mark=s.start;s.date=ymd(new Date(n));S.redraw=true}x.t=n;x.dur=Math.max(0,Math.min(n-(s.mark||s.start),900000));s.mark=n}
     {const rk=recKind(e,x,s);if(rk&&!s.edit&&!e.sets.some((y,j)=>j!==i&&y.done&&!y.warm&&(rk==='e1'?sE1(y)>=sE1(x):(+y.w||0)>=(+x.w||0))))toast(rk==='e1'?`New record: ${e.name}, est. 1RM ${nf(Math.round(sE1(x)*10)/10)} kg`:`New record: ${e.name}, heaviest set ${nf(x.w)} kg`)}
   }else{x.done=false;delete x.dur;delete x.t}
-  saveCurSoon();patchBlock(e);return}
+  saveCurSoon();if(S.redraw){S.redraw=false;render()}else patchBlock(e);return}
  case 'testsnd':beep(true);return;
  case 'srest':{const e=findE(b.dataset.k);const x=e&&e.sets[+b.dataset.i];if(!x)return;if(s.edit)return;startRest(e,x);return}
  case 'srest-':case 'srest+':{const e=findE(b.dataset.k);const x=e&&e.sets[+b.dataset.i];if(!x)return;x.rest=Math.max(0,Math.min(900,setRest(e,x)+(a==='srest+'?15:-15)));saveCurSoon();const t=b.parentElement.querySelector('[data-a="srest"]');if(t)t.textContent=restLabel(x.rest,s.edit);return}
@@ -2162,6 +2207,10 @@ main.addEventListener('click',ev=>{
  case 'badges':S.badgesV=true;render();scTop();return;
  case 'injsave':{const f=$('#injf').value,t=$('#injt').value,k=$('#injk').value;if(!f){toast('Pick the start date');return}if(t&&t<f){toast('The end date is before the start');return}
   const L=pauses().slice();L.push({id:uid(),kind:k,area:k==='break'?'':$('#inja').value,from:f,to:t||'',note:$('#injn').value.trim().slice(0,120)});S.prog.pauses=L;saveProg();render();toast(k==='break'?'Break saved':'Injury saved');return}
+ case 'dfundo':dfUndo(id);saveProg();render();toast('Moved back');return;
+ case 'dfundoall':{const f=dfData();const n=f.moves.filter(m=>!m.undone&&S.sessions[m.id]).length;ask(`Move all ${n} workouts back to the day they were opened?`,'Move them back',()=>{for(const m of dfData().moves)if(!m.undone)dfUndo(m.id);saveProg();render();toast('Moved back')});return}
+ case 'dfredo':{const f=dfData();const m=f.moves.find(q=>q.id===id);const s=S.sessions[id];if(!m||!s)return;f.keep=f.keep.filter(k=>k!==id);s.date=m.to;s.start=m.s1;s.sum=summarize(s);saveSess(s);delete m.undone;S.prog.dateFix=f;saveProg();render();toast(`Moved to ${sdate(m.to)}`);return}
+ case 'dfpick':{const f=dfData();const s=S.sessions[id];const d=b.dataset.d;if(!s||!d)return;dfMove(f,s,d,'picked');f.unclear=f.unclear.filter(u=>u.id!==id);S.prog.dateFix=f;saveProg();render();toast(`Moved to ${sdate(d)}`);return}
  case 'injend':{const x=pauses().find(q=>q.id===id);if(x){x.to=ymd(new Date());if(x.to<x.from)x.to=x.from;saveProg();render();toast('Marked as ended today')}return}
  case 'injdel':ask('Delete this injury or break?','Delete',()=>{S.prog.pauses=pauses().filter(q=>q.id!==id);saveProg();render()},{danger:true});return;
  case 'badgesback':S.badgesV=false;render();scTop();return;

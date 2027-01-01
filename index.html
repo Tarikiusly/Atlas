@@ -639,8 +639,10 @@ function trainInfo(s){
  if(last){tot-=last.r;last.p.ms-=last.r}
  return{ms:tot,per};
 }
+/* time in the gym: start to end, but never less than the training time of the ticked sets (sets ticked in a batch after training) */
+function gymMs(s,T){const raw=Math.max(0,(s.end||Date.now())-s.start);return Math.max(raw,(T||trainInfo(s)).ms)}
 function summarize(s){
- const end=s.end||Date.now();const total=end-s.start;const T=trainInfo(s);const{sets,vol}=sessStats(s);
+ const end=s.end||Date.now();const T=trainInfo(s);const total=Math.max(end-s.start,T.ms);const{sets,vol}=sessStats(s);
  return{total,train:T.ms,per:T.per,sets,vol,prs:prsFor(s)};
 }
 
@@ -698,16 +700,24 @@ function fixDate(s){const a=actualDay(s);if(a&&a.d&&a.d!==s.date)s.date=a.d}
 function dfData(){const f=S.prog.dateFix;return f&&typeof f==='object'?{moves:Array.isArray(f.moves)?f.moves:[],unclear:Array.isArray(f.unclear)?f.unclear:[],keep:Array.isArray(f.keep)?f.keep:[]}:{moves:[],unclear:[],keep:[]}}
 function dfBackup(s){try{const k='atlas.datefix.bk';const b=JSON.parse(localStorage.getItem(k)||'{}');if(!b[s.id]){b[s.id]=clone(s);localStorage.setItem(k,JSON.stringify(b))}}catch(e){}}
 /* move one session to day d; start moves to its first set that day if it was over 3 h earlier */
-function dfMove(f,s,d,how){const t=tickTimes(s).filter(v=>ymd(new Date(v))===d);const s1=t.length?t[0]-(+st().setSec||40)*1000:s.start;
- dfBackup(s);let m=f.moves.find(q=>q.id===s.id);if(!m){m={id:s.id,name:s.name,from:s.date,s0:s.start};f.moves.push(m)}
- m.to=d;m.s1=s1-s.start>3*36e5?s1:s.start;m.how=how;m.at=Date.now();delete m.undone;s.date=d;s.start=m.s1;if(s.end&&s.end<s.start)s.end=s.start;s.sum=summarize(s);saveSess(s);return m}
+/* start and end on day d, from the set times that day and the session's original start s0 and end e0 */
+function dfTimes(s,d,s0,e0){const t=tickTimes(s).filter(v=>ymd(new Date(v))===d);if(!t.length)return{s1:s0,e1:e0};const first=t[0],last=t[t.length-1];
+ const tr=trainInfo(s).ms;const one=(+st().setSec||40)*1000;
+ let e1=e0&&e0>=last&&e0-last<=3*36e5?e0:last+6e4;
+ let s1=s0<=first&&first-s0<=3*36e5?s0:first-one;
+ if(e1-s1<tr)s1=e1-tr;return{s1,e1}}
+function dfOrig(m,s){let e0=m.e0;if(e0===undefined){try{const b=JSON.parse(localStorage.getItem('atlas.datefix.bk')||'{}')[s.id];if(b)e0=b.end}catch(e){}}return e0===undefined?s.end:e0}
+function dfApply(m,s){const e0=m.e0=dfOrig(m,s);const x=dfTimes(s,m.to,m.s0,e0);m.s1=x.s1;m.e1=x.e1;m.v=2;s.date=m.to;s.start=x.s1;s.end=x.e1;s.sum=summarize(s);saveSess(s)}
+function dfMove(f,s,d,how){dfBackup(s);let m=f.moves.find(q=>q.id===s.id);if(!m){m={id:s.id,name:s.name,from:s.date,s0:s.start,e0:s.end};f.moves.push(m)}
+ m.to=d;m.how=how;m.at=Date.now();delete m.undone;dfApply(m,s);return m}
 function dateCheck(){
- const f=dfData();const keep=new Set(f.keep);const moved=[],unc=[];
+ const f=dfData();const keep=new Set(f.keep);const moved=[],unc=[];let fixed=0;
+ for(const m of f.moves){const s=S.sessions[m.id];if(m.v===2||!s)continue;if(m.undone){m.e0=dfOrig(m,s);m.v=2;fixed++;continue}dfApply(m,s);fixed++}
  for(const s of Object.values(S.sessions)){if(!s||s.status!=='done'||s.edit||S.cur===s||keep.has(s.id))continue;const a=actualDay(s);if(!a)continue;
   if(a.unclear){unc.push({id:s.id,name:s.name,date:s.date,days:a.days});continue}
   if(a.d!==s.date)moved.push(dfMove(f,s,a.d,'auto'))}
  const same=JSON.stringify(unc.map(u=>u.id).sort())===JSON.stringify(f.unclear.map(u=>u.id).sort());
- if(!moved.length&&same)return;
+ if(!moved.length&&!fixed&&same)return;
  f.unclear=unc;S.prog.dateFix=f;saveProg();render();
  if(moved.length)ask(`Atlas moved ${moved.length} workout${moved.length===1?'':'s'} to the day${moved.length===1?'':'s'} you did ${moved.length===1?'it':'them'}.`,'See the changes',()=>{go('more');setTimeout(()=>{const el=$('#datefix');el&&el.scrollIntoView&&el.scrollIntoView({block:'start'})},80)},{cancel:'OK',sub:moved.slice(0,4).map(m=>`${m.name}: ${fdate(m.from)} → ${fdate(m.to)}`).join('. ')+(moved.length>4?` and ${moved.length-4} more`:'')+'. You can undo any of them in More > Workout dates.'});
 }
@@ -722,7 +732,7 @@ function dfHTML(){const f=dfData();if(!f.moves.length&&!f.unclear.length)return 
  ${mv.length?`<div class="list">${mv.map(m=>`<div class="lrow"><div><b>${esc(m.name)}</b><br><small>${m.undone?`Kept on ${esc(fdate(m.from))}, sets ticked ${esc(fdate(m.to))}`:`${esc(fdate(m.from))} → ${esc(fdate(m.to))}`}</small></div><button class="btn sm${m.undone?'':' ghost'}" data-a="${m.undone?'dfredo':'dfundo'}" data-id="${esc(m.id)}">${m.undone?'Move again':'Undo'}</button></div>`).join('')}</div>`:''}
  ${un.length?`<p class="mut" style="margin-top:8px">Atlas left ${un.length===1?'this one':'these'} as ${un.length===1?'it is':'they are'}, because the sets were ticked on more than one day:</p><div class="list">${un.map(u=>{const top=u.days.slice().sort((a,b)=>b[1]-a[1])[0][0];return `<div class="lrow"><div><b>${esc(u.name)}</b> <small>saved on ${esc(fdate(u.date))}</small><br><small>${u.days.map(([d,n])=>`${esc(fdate(d))}: ${n} set${n===1?'':'s'}`).join(' · ')}</small></div>${top!==u.date?`<button class="btn sm" data-a="dfpick" data-id="${esc(u.id)}" data-d="${esc(top)}">Move to ${esc(sdate(top))}</button>`:''}</div>`}).join('')}</div>`:''}
  ${live>1?`<button class="btn wide" data-a="dfundoall">Undo all ${live} moves</button>`:''}</div>`}
-function dfUndo(id){const f=dfData();const m=f.moves.find(q=>q.id===id);const s=S.sessions[id];if(!m||!s)return;s.date=m.from;s.start=m.s0;s.sum=summarize(s);saveSess(s);m.undone=true;if(!f.keep.includes(id))f.keep.push(id);S.prog.dateFix=f}
+function dfUndo(id){const f=dfData();const m=f.moves.find(q=>q.id===id);const s=S.sessions[id];if(!m||!s)return;s.date=m.from;s.start=m.s0;const e0=dfOrig(m,s);if(e0!==undefined)s.end=e0;s.sum=summarize(s);saveSess(s);m.undone=true;if(!f.keep.includes(id))f.keep.push(id);S.prog.dateFix=f}
 /* ---------- views ---------- */
 function go(v){if(location.hash!=='#'+v)location.hash=v;else{S.view=v;render()}}
 function render(){
@@ -753,7 +763,7 @@ function vTrain(){
  const td=ymd(new Date());const ses=Object.values(S.sessions);const startedToday=r=>ses.find(s=>s.rid===r.id&&s.date===td);
  const sched=R.filter(r=>(r.days||[]).includes(wd));const today=sched.filter(r=>!startedToday(r));const doneT=sched.filter(r=>startedToday(r));
  h+=`<div class="toprow"><div><small>${esc(fdate(td))}</small><h1>${today.length?'Today':doneT.length?'Done for today':'Start a workout'}</h1></div>${R.length?'<button class="btn sm" data-a="myweek">My week</button>':''}</div>`;
- if(doneT.length)h+=`<div class="card" style="margin-bottom:12px">${doneT.map(r=>{const s=startedToday(r);return `<p><span style="color:var(--ok)">✓</span> <b>${esc(r.name)}</b> <span class="mut">done today${s.end?' · '+esc(hm(s.end-s.start)):''}</span></p>`}).join('')}</div>`;
+ if(doneT.length)h+=`<div class="card" style="margin-bottom:12px">${doneT.map(r=>{const s=startedToday(r);return `<p><span style="color:var(--ok)">✓</span> <b>${esc(r.name)}</b> <span class="mut">done today${s.end?' · '+esc(hm(gymMs(s))):''}</span></p>`}).join('')}</div>`;
  if(!R.length)h+=`<div class="card gap"><p>You don't have any workouts yet. Build your own, or start from a template you can change.</p><button class="btn pri wide" data-a="newroutine">Create a workout</button><button class="btn wide" data-a="gotpl">Start from a template</button></div>`;
  if(done().length)h+=recHTML();
  for(const r of today)h+=rCard(r,true);
@@ -770,7 +780,7 @@ function rCard(r,big){
  return `<div class="lrow"><div><b>${esc(r.name)}</b><br><small>${esc(meta)}</small></div><button class="btn sm pri" data-a="start" data-id="${esc(r.id)}">Start</button></div>`;
 }
 function vSummary(s){
- const m=s.sum||summarize(s);const total=s.end?s.end-s.start:m.total;const T=trainInfo(s);const other=total-T.ms;const prs=m.prs||[];
+ const m=s.sum||summarize(s);const T=trainInfo(s);const total=s.end?gymMs(s,T):m.total;const other=total-T.ms;const prs=m.prs||[];
  return `<div class="card" style="margin-bottom:22px"><div class="hrow"><small>Workout complete · ${esc(s.name)}</small><div class="restc"><button class="btn sm" data-a="sharecard" data-id="${esc(s.id)}">Share</button><button class="btn ghost sm" data-a="closesum">Close</button></div></div>
  <div class="stats"><div><b>${esc(hm(total))}</b><small>session duration</small></div><div><b>${esc(hm(T.ms))}</b><small>training time</small></div><div><b>${m.sets}</b><small>working sets</small></div><div><b>${esc(ton(m.vol))}</b><small>volume lifted</small></div></div>
  <p class="mut">Training time adds ${esc(nf(st().setSec||40))} s for each set and the rest time set on it.${other>60000?` The other ${esc(hm(other))} of the session went to setting up, moving between exercises and extra rest.`:''}</p>
@@ -953,7 +963,7 @@ function vHistory(){
  for(const s of ss){
   const d=pymd(s.date);const mk=MO[d.getMonth()]+' '+d.getFullYear();if(mk!==mon){mon=mk;h+=`<h3>${esc(mk)}</h3>`}
   const{sets,vol}=sessStats(s);const prs=s.sum&&s.sum.prs?s.sum.prs.length:0;
-  h+=`<div class="card" style="margin-bottom:8px;padding:0"><button style="width:100%;text-align:left;padding:14px" data-a="hist" data-id="${esc(s.id)}"><div class="hrow"><b>${esc(s.name)}</b><small>${esc(fdate(s.date))}</small></div><small>${s.end?esc(hm(s.end-s.start))+' session · ':''}${esc(hm(trainInfo(s).ms))} training · ${sets} sets · ${esc(ton(vol))}${prs?` · <span class="pr">${prs} record${prs>1?'s':''}</span>`:''}</small></button>`;
+  h+=`<div class="card" style="margin-bottom:8px;padding:0"><button style="width:100%;text-align:left;padding:14px" data-a="hist" data-id="${esc(s.id)}"><div class="hrow"><b>${esc(s.name)}</b><small>${esc(fdate(s.date))}</small></div><small>${s.end?esc(hm(gymMs(s)))+' session · ':''}${esc(hm(trainInfo(s).ms))} training · ${sets} sets · ${esc(ton(vol))}${prs?` · <span class="pr">${prs} record${prs>1?'s':''}</span>`:''}</small></button>`;
   if(S.hist===s.id){
    h+=`<div style="padding:0 14px 14px">`;
    for(const e of s.entries){const ds=e.sets.filter(x=>x.done);if(!ds.length)continue;
@@ -1397,7 +1407,7 @@ const RMAJ=['Chest','Lats','Upper back','Side delts','Rear delts','Biceps','Tric
 const ldate=d=>`${d.getDate()} ${MO[d.getMonth()]} ${d.getFullYear()}`;
 /* a session left running (over 4 h) gets its time from its sets instead */
 const SMAX=4*36e5;
-function sessDur(s){const raw=Math.max(0,(s.end||s.start)-s.start);if(raw<=SMAX)return{ms:raw,est:false};
+function sessDur(s){const raw=Math.max(0,(s.end||s.start)-s.start);if(raw<=SMAX)return{ms:Math.max(raw,trainInfo(s).ms),est:false};
  let last=0;for(const e of s.entries||[])for(const x of e.sets)if(x.done&&+x.t>last)last=+x.t;
  if(last>s.start&&last-s.start<=SMAX)return{ms:last-s.start+2*6e4,est:true,raw};return{ms:trainInfo(s).ms+10*6e4,est:true,raw}}
 /* one ratio, one verdict: judged on the ratio as shown, to one decimal */
@@ -1871,7 +1881,7 @@ function bestSet(e){const ws=e.sets.filter(x=>x.done&&!x.warm);if(!ws.length)ret
  const n=`${ws.length} set${ws.length===1?"":"s"}`;if(+top.w>0)return `${n} · top ${e.kind==='bw'?'+':''}${nf(top.w)} kg × ${nf(top.r)}`;return `${n} · top ${nf(top.r)} reps`}
 const lc1=t=>String(t||'').charAt(0).toLowerCase()+String(t||'').slice(1);
 function cardCanvas(s){
- const m=s.sum||{};const ss=sessStats(s);const total=s.end?s.end-s.start:Date.now()-s.start;const tr=trainInfo(s).ms;const prs=(m.prs||prsFor(s)).slice(0,3);const P=72,BH=150;
+ const m=s.sum||{};const ss=sessStats(s);const total=gymMs(s);const tr=trainInfo(s).ms;const prs=(m.prs||prsFor(s)).slice(0,3);const P=72,BH=150;
  const es=(s.entries||[]).filter(e=>e.sets.some(x=>x.done&&!x.warm));
  const yRec=P+296+2*BH+24+76;const yEx=yRec+(prs.length?52+52*prs.length+28:0);
  const W=1080,H=Math.max(1350,Math.min(1920,yEx+54+52*es.length+P+70)),c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext&&c.getContext('2d');if(!g)return null;
@@ -2209,7 +2219,7 @@ main.addEventListener('click',ev=>{
   const L=pauses().slice();L.push({id:uid(),kind:k,area:k==='break'?'':$('#inja').value,from:f,to:t||'',note:$('#injn').value.trim().slice(0,120)});S.prog.pauses=L;saveProg();render();toast(k==='break'?'Break saved':'Injury saved');return}
  case 'dfundo':dfUndo(id);saveProg();render();toast('Moved back');return;
  case 'dfundoall':{const f=dfData();const n=f.moves.filter(m=>!m.undone&&S.sessions[m.id]).length;ask(`Move all ${n} workouts back to the day they were opened?`,'Move them back',()=>{for(const m of dfData().moves)if(!m.undone)dfUndo(m.id);saveProg();render();toast('Moved back')});return}
- case 'dfredo':{const f=dfData();const m=f.moves.find(q=>q.id===id);const s=S.sessions[id];if(!m||!s)return;f.keep=f.keep.filter(k=>k!==id);s.date=m.to;s.start=m.s1;s.sum=summarize(s);saveSess(s);delete m.undone;S.prog.dateFix=f;saveProg();render();toast(`Moved to ${sdate(m.to)}`);return}
+ case 'dfredo':{const f=dfData();const m=f.moves.find(q=>q.id===id);const s=S.sessions[id];if(!m||!s)return;f.keep=f.keep.filter(k=>k!==id);delete m.undone;dfApply(m,s);S.prog.dateFix=f;saveProg();render();toast(`Moved to ${sdate(m.to)}`);return}
  case 'dfpick':{const f=dfData();const s=S.sessions[id];const d=b.dataset.d;if(!s||!d)return;dfMove(f,s,d,'picked');f.unclear=f.unclear.filter(u=>u.id!==id);S.prog.dateFix=f;saveProg();render();toast(`Moved to ${sdate(d)}`);return}
  case 'injend':{const x=pauses().find(q=>q.id===id);if(x){x.to=ymd(new Date());if(x.to<x.from)x.to=x.from;saveProg();render();toast('Marked as ended today')}return}
  case 'injdel':ask('Delete this injury or break?','Delete',()=>{S.prog.pauses=pauses().filter(q=>q.id!==id);saveProg();render()},{danger:true});return;
